@@ -1,0 +1,107 @@
+name: omnixterm-protocol-harness
+
+services:
+  openssh-target:
+    build:
+      context: ./openssh
+    hostname: openssh-target
+    ports:
+      - "127.0.0.1:2222:22"
+    volumes:
+      - ephemeral-ssh-keys:/shared-keys
+    networks:
+      - omnixterm-test-net
+    healthcheck:
+      test: ["CMD-SHELL", "ssh-keyscan -T 2 -p 22 127.0.0.1 2>/dev/null | grep -q 'ssh-'"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 2s
+
+  openssh-bastion:
+    build:
+      context: ./openssh
+    hostname: openssh-bastion
+    depends_on:
+      openssh-target:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:2223:22"
+    volumes:
+      - ephemeral-ssh-keys:/shared-keys
+    networks:
+      - omnixterm-test-net
+    healthcheck:
+      test: ["CMD-SHELL", "ssh-keyscan -T 2 -p 22 127.0.0.1 2>/dev/null | grep -q 'ssh-'"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 2s
+
+  nginx-internal:
+    build:
+      context: ./nginx
+    hostname: nginx-internal
+    expose:
+      - "80"
+    networks:
+      - omnixterm-test-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ | grep -q 'OMNIXTERM_INTERNAL_NGINX_OK'"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 1s
+
+  vsftpd:
+    build:
+      context: ./vsftpd
+    hostname: vsftpd
+    ports:
+      - "127.0.0.1:2121:21"
+      - "127.0.0.1:21100-21110:21100-21110"
+    networks:
+      - omnixterm-test-net
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'QUIT\\r\\n' | nc -w 2 127.0.0.1 21 | grep -q '^220'"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 2s
+
+  telnetd:
+    build:
+      context: ./telnetd
+    hostname: telnetd
+    ports:
+      - "127.0.0.1:2323:23"
+    networks:
+      - omnixterm-test-net
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z -w 2 127.0.0.1 23"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 1s
+
+  tigervnc:
+    build:
+      context: ./tigervnc
+    hostname: tigervnc
+    ports:
+      - "127.0.0.1:5901:5901"
+    networks:
+      - omnixterm-test-net
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z -w 2 127.0.0.1 5901"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 2s
+
+networks:
+  omnixterm-test-net:
+    driver: bridge
+
+volumes:
+  ephemeral-ssh-keys:

@@ -20,6 +20,7 @@ public sealed partial class SolutionPolicyTests
         "OmniXterm.Contracts",
         "OmniXterm.Core",
         "OmniXterm.Terminal.Core",
+        "OmniXterm.IntegrationTests",
     };
 
     [Fact]

@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using OmniXterm.UI.Platform;
 using OmniXterm.UI.ViewModels;
@@ -7,9 +8,18 @@ namespace OmniXterm.UI.Views;
 public sealed partial class MainWindow : Window
 {
     public MainWindow()
+        : this(PortableRuntimePaths.Resolve().IsPortableMode)
     {
-        InitializeComponent();
     }
+
+    public MainWindow(bool isPortableMode)
+    {
+        IsPortableMode = isPortableMode;
+        InitializeComponent();
+        AutomationProperties.SetAutomationId(this, "OmniXtermMainWindow");
+    }
+
+    public bool IsPortableMode { get; }
 
     public bool IsDarkTitleBarApplied { get; private set; }
 

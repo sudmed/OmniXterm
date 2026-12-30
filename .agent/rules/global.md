@@ -1,5 +1,9 @@
 # OmniXterm Autonomous Engineering Rules
 
+## Workspace Boundary
+1. Единственная рабочая директория проекта: `C:\Projects\OmniXterm`.
+2. Запрещено читать, просматривать списки файлов или изменять любые пути за пределами `C:\Projects\OmniXterm` без предварительного ручного подтверждения пользователя.
+
 ## Hard Constraints (Zero Tolerance)
 1. NEVER write `NotImplementedException`, `TODO`, `FIXME`, empty `catch {}`, or mock stubs in production code (`src/`).
 2. NEVER weaken, skip (`[Fact(Skip=...)]`), or delete failing tests to make CI green. Fix the root cause.

@@ -1,0 +1,146 @@
+name: CI and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-tests:
+    name: Quality, Build & Unit Tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Configure git line endings
+        run: git config --global core.autocrlf false
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Anti-stub check
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/anti-stub-check.ps1
+
+      - name: Restore dependencies
+        run: dotnet restore OmniXterm.sln
+
+      - name: Verify code formatting
+        run: dotnet format OmniXterm.sln --verify-no-changes --no-restore
+
+      - name: Build solution (Release, Warnings as Errors)
+        run: dotnet build OmniXterm.sln --configuration Release --no-restore -v:q --nologo /p:TreatWarningsAsErrors=true
+
+      - name: Run unit tests
+        run: dotnet test tests/OmniXterm.UnitTests --configuration Release --no-build --verbosity minimal --blame-hang-timeout 30s
+
+      - name: Run UI tests (when present)
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath "tests/OmniXterm.UiTests/OmniXterm.UiTests.csproj") {
+            dotnet test tests/OmniXterm.UiTests --configuration Release --no-build --verbosity minimal --blame-hang-timeout 30s
+          } else {
+            Write-Host "tests/OmniXterm.UiTests not present yet; skipping."
+          }
+
+  integration-protocols:
+    name: Docker Protocol Integration Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure git line endings
+        run: git config --global core.autocrlf false
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Start Docker protocol test harness
+        run: docker compose -f tests/docker/docker-compose.test.yml up -d --build --wait
+
+      - name: Run Docker protocol integration tests
+        run: dotnet test tests/OmniXterm.IntegrationTests --configuration Release --verbosity minimal --blame-hang-timeout 60s --filter "Category=Docker"
+
+      - name: Dump Docker harness logs on failure
+        if: failure()
+        run: |
+          docker compose -f tests/docker/docker-compose.test.yml ps -a
+          docker compose -f tests/docker/docker-compose.test.yml logs --tail=50
+
+      - name: Tear down Docker protocol test harness
+        if: always()
+        run: docker compose -f tests/docker/docker-compose.test.yml down -v
+
+  package-and-e2e:
+    name: Package & Portable E2E Smoke (Windows)
+    runs-on: windows-latest
+    needs: [quality-and-tests, integration-protocols]
+    steps:
+      - name: Configure git line endings
+        run: git config --global core.autocrlf false
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Build release packages
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: ./scripts/build-release.ps1 -Version $env:RELEASE_VERSION
+
+      - name: Unpack portable build for E2E smoke test
+        shell: pwsh
+        run: Expand-Archive -Path "./artifacts/OmniXterm-Portable-win-x64.zip" -DestinationPath "./e2e-run" -Force
+
+      - name: Run packaged portable E2E smoke test
+        shell: pwsh
+        env:
+          OMNIXTERM_EXE: ${{ github.workspace }}\e2e-run\OmniXterm.exe
+        run: dotnet test tests/OmniXterm.E2eTests --configuration Release --verbosity minimal --blame-hang-timeout 60s
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnixterm-win-x64-artifacts
+          path: artifacts/*
+          if-no-files-found: error
+
+  release-publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [package-and-e2e]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: omnixterm-win-x64-artifacts
+          path: artifacts
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

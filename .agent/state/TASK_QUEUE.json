@@ -1,0 +1,48 @@
+{
+  "project": "OmniXterm",
+  "current_milestone": "M0",
+  "max_retries_per_task": 3,
+  "tasks": [
+    {
+      "id": "M0-01",
+      "milestone": "M0",
+      "title": "Bootstrap solution, Directory.Build.props, Contracts & Anti-Stub script",
+      "spec_files": ["docs/adr/ADR-006.md"],
+      "context_files": [".agent/rules/global.md"],
+      "acceptance_criteria": [
+        "OmniXterm.sln builds cleanly with TreatWarningsAsErrors=true",
+        "scripts/anti-stub-check.ps1 detects TODO and NotImplementedException and exits non-zero",
+        "Avalonia empty window opens and closes cleanly"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M0-02",
+      "milestone": "M0",
+      "title": "Create Docker protocol test harness and GitHub Actions CI workflow",
+      "spec_files": ["docs/spec/CI-CD.md"],
+      "context_files": ["OmniXterm.sln"],
+      "acceptance_criteria": [
+        "tests/docker/docker-compose.test.yml starts OpenSSH, FTP, Telnet, VNC, Nginx",
+        ".github/workflows/ci-release.yml validates and passes on GitHub"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M1-01",
+      "milestone": "M1",
+      "title": "Implement Span<byte> DEC ANSI VT100/xterm state machine parser",
+      "spec_files": ["docs/spec/FR-02.md", "docs/adr/ADR-003.md"],
+      "context_files": ["src/OmniXterm.Contracts/Terminal/ITerminalParser.cs"],
+      "acceptance_criteria": [
+        "Supports CSI, SGR 256/24-bit, alt screen, OSC 7/8/52, mouse SGR 1006",
+        "Unit tests + 10k fuzz inputs pass with 0 unhandled exceptions",
+        "Benchmark throughput >= 150 MB/s"
+      ],
+      "status": "pending",
+      "retries": 0
+    }
+  ]
+}

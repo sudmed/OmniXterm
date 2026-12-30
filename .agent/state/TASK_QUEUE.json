@@ -33,7 +33,7 @@
         "tests/OmniXterm.E2eTests launches OmniXterm.exe in portable mode, verifies window render and clean exit with 0 crash dumps"
       ],
       "status": "done",
-      "retries": 1
+      "retries": 2
     },
 
     {

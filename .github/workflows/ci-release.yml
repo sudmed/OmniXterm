@@ -19,6 +19,9 @@ jobs:
     name: Quality, Build & Unit Tests (Windows)
     runs-on: windows-latest
     steps:
+      - name: Configure git line endings
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -56,6 +59,9 @@ jobs:
     name: Docker Protocol Integration Tests (Linux)
     runs-on: ubuntu-latest
     steps:
+      - name: Configure git line endings
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -70,6 +76,12 @@ jobs:
       - name: Run Docker protocol integration tests
         run: dotnet test tests/OmniXterm.IntegrationTests --configuration Release --verbosity minimal --blame-hang-timeout 60s --filter "Category=Docker"
 
+      - name: Dump Docker harness logs on failure
+        if: failure()
+        run: |
+          docker compose -f tests/docker/docker-compose.test.yml ps -a
+          docker compose -f tests/docker/docker-compose.test.yml logs --tail=50
+
       - name: Tear down Docker protocol test harness
         if: always()
         run: docker compose -f tests/docker/docker-compose.test.yml down -v
@@ -79,6 +91,9 @@ jobs:
     runs-on: windows-latest
     needs: [quality-and-tests, integration-protocols]
     steps:
+      - name: Configure git line endings
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 

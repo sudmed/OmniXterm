@@ -1,0 +1,5 @@
+# OmniXterm Architectural & Circuit-Breaker Decisions Log
+
+| Date | Task ID | Issue / Root Cause | Decision / Action Taken |
+| :--- | :--- | :--- | :--- |
+| Init | M0 | Target OS is Windows 10 (19041+) | Pin TFM to `net9.0-windows10.0.19041.0`; use Win32 DWM dark mode (`attr=20`); no mandatory Win11 APIs. |

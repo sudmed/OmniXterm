@@ -1,18 +1,22 @@
 {
   "project": "OmniXterm",
+  "target_os": "Windows 10 (build 19041+) / Windows 11 x64",
+  "target_framework": "net9.0-windows10.0.19041.0",
   "current_milestone": "M0",
   "max_retries_per_task": 3,
   "tasks": [
     {
       "id": "M0-01",
       "milestone": "M0",
-      "title": "Bootstrap solution, Directory.Build.props, Contracts & Anti-Stub script",
-      "spec_files": ["docs/adr/ADR-006.md"],
+      "title": "Bootstrap OmniXterm.sln, Directory.Build.props, Contracts skeleton & Avalonia Win10 shell",
+      "spec_files": ["docs/adr/ADR-001.md", "docs/adr/ADR-006.md"],
       "context_files": [".agent/rules/global.md"],
       "acceptance_criteria": [
-        "OmniXterm.sln builds cleanly with TreatWarningsAsErrors=true",
-        "scripts/anti-stub-check.ps1 detects TODO and NotImplementedException and exits non-zero",
-        "Avalonia empty window opens and closes cleanly"
+        "OmniXterm.sln builds cleanly with TreatWarningsAsErrors=true and Nullable=enable",
+        "All projects use Central Package Management (Directory.Packages.props) targeting net9.0-windows10.0.19041.0",
+        "OmniXterm.UI starts cleanly on Windows 10 with DWM dark titlebar (DWMWA_USE_IMMERSIVE_DARK_MODE=20)",
+        "scripts/anti-stub-check.ps1 blocks TODO, FIXME, NotImplementedException and empty catch blocks",
+        "NetArchTest enforces layer boundaries (Core and Terminal.Core cannot reference Avalonia or UI)"
       ],
       "status": "pending",
       "retries": 0
@@ -20,26 +24,461 @@
     {
       "id": "M0-02",
       "milestone": "M0",
-      "title": "Create Docker protocol test harness and GitHub Actions CI workflow",
+      "title": "Create Docker protocol test harness, GitHub Actions CI/CD and E2E smoke test",
       "spec_files": ["docs/spec/CI-CD.md"],
-      "context_files": ["OmniXterm.sln"],
+      "context_files": ["OmniXterm.sln", "scripts/anti-stub-check.ps1"],
       "acceptance_criteria": [
-        "tests/docker/docker-compose.test.yml starts OpenSSH, FTP, Telnet, VNC, Nginx",
-        ".github/workflows/ci-release.yml validates and passes on GitHub"
+        "tests/docker/docker-compose.test.yml starts OpenSSH, vsftpd, telnetd, tigervnc and nginx with healthchecks",
+        ".github/workflows/ci-release.yml runs anti-stub, build, format check, unit/UI tests, Docker integration tests and packaging",
+        "tests/OmniXterm.E2eTests launches OmniXterm.exe in portable mode, verifies window render and clean exit with 0 crash dumps"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+
+    {
+      "id": "M1-01",
+      "milestone": "M1",
+      "title": "Define terminal, PTY, session and layout contracts in OmniXterm.Contracts",
+      "spec_files": ["docs/spec/FR-02.md", "docs/adr/ADR-003.md"],
+      "context_files": ["src/OmniXterm.Contracts/"],
+      "acceptance_criteria": [
+        "Interfaces defined: ITerminalParser, IScreenBuffer, IPtySession, ITerminalHighlightEngine, ISplitLayoutNode",
+        "Zero external package dependencies inside OmniXterm.Contracts",
+        "Solution compiles with 0 warnings"
       ],
       "status": "pending",
       "retries": 0
     },
     {
-      "id": "M1-01",
+      "id": "M1-02",
       "milestone": "M1",
-      "title": "Implement Span<byte> DEC ANSI VT100/xterm state machine parser",
+      "title": "Implement Span<byte> DEC ANSI VT100/xterm-256/TrueColor state machine parser",
       "spec_files": ["docs/spec/FR-02.md", "docs/adr/ADR-003.md"],
       "context_files": ["src/OmniXterm.Contracts/Terminal/ITerminalParser.cs"],
       "acceptance_criteria": [
-        "Supports CSI, SGR 256/24-bit, alt screen, OSC 7/8/52, mouse SGR 1006",
-        "Unit tests + 10k fuzz inputs pass with 0 unhandled exceptions",
-        "Benchmark throughput >= 150 MB/s"
+        "Implements Paul Williams state table with CSI, SGR 16/256/24-bit RGB, alt screen, bracketed paste, mouse SGR 1006, OSC 7/8/52",
+        "Fuzz test with 10,000 malformed byte streams completes with 0 unhandled exceptions",
+        "Benchmark throughput >= 150 MB/s on 50 MB ANSI stream"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M1-03",
+      "milestone": "M1",
+      "title": "Implement ring-buffer ScreenBuffer, disk-backed Scrollback, Regex Search & Syntax Highlighter",
+      "spec_files": ["docs/spec/FR-02.md"],
+      "context_files": ["src/OmniXterm.Contracts/Terminal/IScreenBuffer.cs", "src/OmniXterm.Terminal.Core/"],
+      "acceptance_criteria": [
+        "Supports 10k-1M scrollback lines with compressed spill-to-disk preventing RAM blowup",
+        "Incremental Plain and Regex search with match coordinates and case sensitivity",
+        "Built-in log highlight rules (Linux logs, IP, UUID, errors/warnings) + custom regex rules without blocking parser"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M1-04",
+      "milestone": "M1",
+      "title": "Implement Windows 10/11 ConPTY backend (PowerShell, CMD, WSL2 auto-detect, Git Bash)",
+      "spec_files": ["docs/spec/FR-05.md"],
+      "context_files": ["src/OmniXterm.Contracts/Terminal/IPtySession.cs"],
+      "acceptance_criteria": [
+        "Creates Win32 PseudoConsole via CreatePseudoConsole/ResizePseudoConsole with SafeHandle cleanup",
+        "Auto-detects pwsh, powershell.exe, cmd.exe, Git Bash and installed WSL distributions via wsl.exe --list --verbose",
+        "Integration test executes echo, resize and Ctrl+C cleanly with 0 leaked Win32 handles"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M1-05",
+      "milestone": "M1",
+      "title": "Build GPU-accelerated Avalonia Skia terminal control with HiDPI & safe multi-line paste",
+      "spec_files": ["docs/spec/FR-02.md", "docs/adr/ADR-001.md"],
+      "context_files": ["src/OmniXterm.Terminal.Core/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Renders crisp text on Windows 10 at 100%, 125%, 150% and 200% DPI with font ligatures and TrueColor",
+        "Supports mouse selection, copy-on-select option, right-click paste option and confirmation dialog for multi-line paste",
+        "Headless UI tests verify keyboard input routing, selection and search bar navigation (F3/Shift+F3)"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M1-06",
+      "milestone": "M1",
+      "title": "Build Tabs, recursive Split-Pane layout tree, Tear-off windows and Focus/Zen mode",
+      "spec_files": ["docs/spec/FR-02.md"],
+      "context_files": ["src/OmniXterm.Contracts/Layout/ISplitLayoutNode.cs", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Arbitrary recursive horizontal/vertical splits, quick grid presets (1/2/4/6/9), tab drag tear-off and dock-in",
+        "Avalonia.Headless.XUnit tests cover split creation, focus switching, closing panes and resizing without crash"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+
+    {
+      "id": "M2-01",
+      "milestone": "M2",
+      "title": "Implement YAML sessions repository with folder inheritance, Portable mode and fuzzy search",
+      "spec_files": ["docs/spec/FR-01.md", "docs/spec/FR-12.md", "docs/adr/ADR-005.md"],
+      "context_files": ["src/OmniXterm.Contracts/Sessions/", "src/OmniXterm.Core/"],
+      "acceptance_criteria": [
+        "Stores non-secret config in sessions.yaml; switches to ./data/ when portable.marker exists next to OmniXterm.exe",
+        "Resolves effective session settings by merging folder hierarchy overrides",
+        "Unit benchmark loads 10,000 sessions in < 200 ms and fuzzy searches in < 30 ms"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M2-02",
+      "milestone": "M2",
+      "title": "Implement encrypted Vault (vault.oxv) with Argon2id, AES-256-GCM, Win10 DPAPI & auto-lock",
+      "spec_files": ["docs/spec/FR-12.md", "docs/adr/ADR-005.md"],
+      "context_files": ["src/OmniXterm.Contracts/Security/ISecretProvider.cs", "src/OmniXterm.Core/Security/"],
+      "acceptance_criteria": [
+        "Derives key with Argon2id (m=64MB, t=3, p=4), encrypts records with AES-256-GCM + unique 96-bit nonce + AAD",
+        "Supports optional Win10 DPAPI / Windows Hello unlock, idle auto-lock, SessionSwitch lock and CryptographicOperations.ZeroMemory",
+        "Crypto tests verify wrong master password failure, 1-byte ciphertext tamper detection and master password rotation"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M2-03",
+      "milestone": "M2",
+      "title": "Implement external secret providers (Windows Credential Manager, KeePassXC KDBX v4, CLI hook)",
+      "spec_files": ["docs/spec/FR-12.md"],
+      "context_files": ["src/OmniXterm.Contracts/Security/ISecretProvider.cs", "src/OmniXterm.Core/Security/"],
+      "acceptance_criteria": [
+        "Reads credentials via Win32 CredRead, KeePassXC .kdbx v4 reader and configurable external CLI command hook",
+        "Secrets never leak to Serilog output or sessions.yaml"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M2-04",
+      "milestone": "M2",
+      "title": "Implement OpenSSH ~/.ssh/config live parser and importers (.mxtsessions, PuTTY, RDP, Ansible, CSV)",
+      "spec_files": ["docs/spec/FR-01.md"],
+      "context_files": ["src/OmniXterm.Core/Import/"],
+      "acceptance_criteria": [
+        "Parses ~/.ssh/config including Include globs, Match, ProxyJump and updates via FileSystemWatcher",
+        "Imports real MobaXterm .mxtsessions preserving folder tree, host, port and username",
+        "Imports PuTTY registry export, .rdp files, Ansible INI/YAML inventories and CSV/JSON"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M2-05",
+      "milestone": "M2",
+      "title": "Build Session Tree UI, Session Editor, Vault Unlock modal and Secret-Redacting Session Logger",
+      "spec_files": ["docs/spec/FR-01.md", "docs/spec/FR-02.md"],
+      "context_files": ["src/OmniXterm.Core/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Sidebar tree supports folders, tags, color badges, favorites, recent list and instant fuzzy filter",
+        "Automatic session logging (Plain/ANSI/HTML) with templated filenames and SecretRedactingEnricher",
+        "Headless UI tests verify CRUD on folders/sessions and Vault lock/unlock flow"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+
+    {
+      "id": "M3-01",
+      "milestone": "M3",
+      "title": "Implement SSH transport engine (SSH.NET + adapter interface), known_hosts, ProxyJump & proxies",
+      "spec_files": ["docs/spec/FR-04.md", "docs/adr/ADR-002.md"],
+      "context_files": ["src/OmniXterm.Contracts/Protocols/ISshTransport.cs"],
+      "acceptance_criteria": [
+        "Supports modern crypto by default; legacy ciphers require explicit AllowLegacyCrypto flag per session",
+        "Strict known_hosts TOFU with SHA-256 fingerprint verification and MITM host-key change block",
+        "Supports multi-hop ProxyJump, SOCKS4/5, HTTP CONNECT, KeepAlive and auto-reconnect preserving scrollback"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M3-02",
+      "milestone": "M3",
+      "title": "Implement SSH KeyGen/Converter and Agent Bridge (Win10 OpenSSH Agent, Pageant, Built-in Agent)",
+      "spec_files": ["docs/spec/FR-04.md", "docs/spec/FR-11.md"],
+      "context_files": ["src/OmniXterm.Protocols.Ssh/"],
+      "acceptance_criteria": [
+        "Generates Ed25519, ECDSA and RSA-4096 keys; converts OpenSSH <-> PEM <-> PKCS#8 <-> PPK v2/v3",
+        "Connects to Win10 \\\\.\\pipe\\openssh-ssh-agent and Pageant WM_COPYDATA, plus built-in agent with forwarding confirmation",
+        "Integration test authenticates to Docker OpenSSH using a freshly generated Ed25519 key"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M3-03",
+      "milestone": "M3",
+      "title": "Implement async SFTP/SCP engine with Transfer Queue, resume and conflict policies",
+      "spec_files": ["docs/spec/FR-03.md"],
+      "context_files": ["src/OmniXterm.Contracts/Protocols/ISftpClient.cs", "src/OmniXterm.Protocols.Ssh/"],
+      "acceptance_criteria": [
+        "Supports ls (permissions/owner/symlinks), mkdir, rename, chmod/chown, delete, recursive upload/download and remote search",
+        "Transfer Queue supports progress, speed, ETA, pause, cancel, resume and Overwrite/Skip/Rename/Newer policies",
+        "256 MB transfer against Docker SFTP runs asynchronously without blocking terminal input"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M3-04",
+      "milestone": "M3",
+      "title": "Build SFTP Sidebar UI, Follow Terminal Folder, Drag-and-Drop and external editor auto-sync",
+      "spec_files": ["docs/spec/FR-03.md"],
+      "context_files": ["src/OmniXterm.Protocols.Ssh/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Auto-opens on SSH connect (configurable) and follows cwd via OSC 7 or non-intrusive prompt hook",
+        "Supports Drag-and-Drop (Windows Explorer <-> remote and remote <-> remote) and 2-panel MC-style view",
+        "Edits remote files in built-in editor or external editor (VS Code/Notepad++) with FileSystemWatcher atomic upload and .bak option"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M3-05",
+      "milestone": "M3",
+      "title": "M3 Integration Gate & Refactoring Audit (Docker OpenSSH/SFTP full matrix)",
+      "spec_files": ["docs/spec/FR-03.md", "docs/spec/FR-04.md"],
+      "context_files": ["tests/OmniXterm.IntegrationTests/", "src/OmniXterm.Protocols.Ssh/"],
+      "acceptance_criteria": [
+        "All Docker integration tests pass: password, Ed25519, keyboard-interactive, 2-hop ProxyJump, MITM block, SFTP resume",
+        "Code coverage >= 85% for Core, Terminal.Core and Protocols.Ssh; dotnet format passes with 0 diffs"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+
+    {
+      "id": "M4-01",
+      "milestone": "M4",
+      "title": "Implement Multi-Execution engine & UI (groups, Staging Bar, prod banner & dangerous command guard)",
+      "spec_files": ["docs/spec/FR-08.md"],
+      "context_files": ["src/OmniXterm.Core/MultiExec/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Supports Live Keystroke Mirroring and Command Staging Bar (Ctrl+Enter) across selected panes/tags",
+        "Displays red border warning when any targeted session has tag prod/critical",
+        "Prompts confirmation on dangerous patterns (rm -rf, mkfs, dd if=, reboot, shutdown, DROP)",
+        "Headless UI test proves input reaches 4 checked panes and skips 1 unchecked pane"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M4-02",
+      "milestone": "M4",
+      "title": "Implement YAML Macro Engine (expect/send/send_secret/prompt_var) and live Macro Recorder",
+      "spec_files": ["docs/spec/FR-09.md"],
+      "context_files": ["src/OmniXterm.Core/Macros/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Supports send, send_line, send_key, wait_ms, expect (regex + timeout + on_timeout), send_secret (Vault ref) and prompt_var",
+        "Records terminal input into clean readable YAML and binds macros to OnConnect, hotkeys and quick bar",
+        "Integration test logs into Docker Telnet/SSH using expect/send_secret without hardcoded sleep"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M4-03",
+      "milestone": "M4",
+      "title": "Implement SSH Tunnel Manager (-L/-R/-D), profiles, backoff auto-reconnect and live metrics UI",
+      "spec_files": ["docs/spec/FR-07.md"],
+      "context_files": ["src/OmniXterm.Protocols.Ssh/Tunnels/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Supports Local (-L), Remote (-R) and Dynamic SOCKS5 (-D) tunnels, tunnel groups and auto-start",
+        "Tracks status, active connections, bytes in/out, latency and auto-reconnects with exponential backoff",
+        "Integration test forwards local port through Docker SSH to nginx (HTTP 200) and auto-recovers < 10s after SSH restart"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M4-04",
+      "milestone": "M4",
+      "title": "M4 Integration Gate & Refactoring Audit",
+      "spec_files": ["docs/spec/FR-07.md", "docs/spec/FR-08.md", "docs/spec/FR-09.md"],
+      "context_files": ["tests/OmniXterm.IntegrationTests/", "tests/OmniXterm.UiTests/"],
+      "acceptance_criteria": [
+        "All M4 unit, headless UI and Docker integration tests pass cleanly",
+        "No method > 50 lines or file > 350 lines in M4 modules; anti-stub gate passes"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+
+    {
+      "id": "M5-01",
+      "milestone": "M5",
+      "title": "Implement native Windows 10 RDP host (mstscax.dll via NativeControlHost HWND)",
+      "spec_files": ["docs/spec/FR-05.md", "docs/adr/ADR-004.md"],
+      "context_files": ["src/OmniXterm.Protocols.Remote/Rdp/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Embeds mstscax.dll AxMsRdpClient9NotSafeForScripting inside Avalonia NativeControlHost",
+        "Supports NLA/CredSSP, RD Gateway, Smart Sizing + Dynamic Display Update on tab resize, clipboard/drives/audio",
+        "Top-level Window popups prevent HWND airspace clipping on Command Palette and menus"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M5-02",
+      "milestone": "M5",
+      "title": "Implement VNC (RFB 3.3-3.8) protocol client and Avalonia framebuffer viewer",
+      "spec_files": ["docs/spec/FR-05.md"],
+      "context_files": ["src/OmniXterm.Protocols.Remote/Vnc/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Supports RFB 3.3-3.8, VNCAuth/VeNCrypt TLS, Tight/ZRLE/Hextile/Raw encodings, scaling, clipboard and Ctrl+Alt+Del",
+        "Integration test connects to Docker tigervnc, completes handshake and receives valid framebuffer update"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M5-03",
+      "milestone": "M5",
+      "title": "Implement Serial (COM) client with Win10 SetupAPI discovery, HEX mode & X/Y/ZMODEM",
+      "spec_files": ["docs/spec/FR-05.md"],
+      "context_files": ["src/OmniXterm.Protocols.Local/Serial/"],
+      "acceptance_criteria": [
+        "Auto-discovers COM ports with friendly Win10 device names via WMI/SetupAPI",
+        "Supports baud rates up to 4,000,000, parity/stop/flow control, Break signal, HEX view and XMODEM/YMODEM/ZMODEM",
+        "Unit/loopback stream tests verify framing, HEX formatting and XMODEM block checksums"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M5-04",
+      "milestone": "M5",
+      "title": "Implement managed X11 sidecar controller (VcXsrv/Xorg SHA-256 verification & MIT-MAGIC-COOKIE)",
+      "spec_files": ["docs/spec/FR-06.md", "docs/adr/ADR-004.md"],
+      "context_files": ["src/OmniXterm.Protocols.Remote/X11/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Verifies X11 sidecar binary SHA-256 before launch; supports Multiwindow, Windowed and Fullscreen modes",
+        "Generates per-session MIT-MAGIC-COOKIE-1, auto-sets DISPLAY in SSH sessions and blocks unauthorized external clients",
+        "Status bar shows X11 state, active clients and 1-click restart"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M5-05",
+      "milestone": "M5",
+      "title": "Implement Telnet, FTP/FTPS, opt-in Rsh, Docker/K8s Exec and optional portable BusyBox-w32",
+      "spec_files": ["docs/spec/FR-01.md", "docs/spec/FR-05.md"],
+      "context_files": ["src/OmniXterm.Protocols.Remote/", "src/OmniXterm.Protocols.Local/"],
+      "acceptance_criteria": [
+        "Telnet (IAC negotiation) and FTP/FTPS pass Docker integration tests against telnetd and vsftpd",
+        "Docker exec and kubectl exec sessions auto-discover containers/pods via CLI wrapper",
+        "Rsh is disabled by default unless explicitly opted-in with plaintext warning; BusyBox-w32 launches cleanly via ConPTY"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+
+    {
+      "id": "M6-01",
+      "milestone": "M6",
+      "title": "Implement Built-in Network Servers framework + HTTP/HTTPS (Kestrel) and TFTP servers",
+      "spec_files": ["docs/spec/FR-10.md"],
+      "context_files": ["src/OmniXterm.Servers/"],
+      "acceptance_criteria": [
+        "All daemons default to 127.0.0.1 bind, Read-Only flag, optional TTL auto-stop and live connection log",
+        "HTTP/HTTPS and TFTP servers pass automated file transfer SHA-256 and clean socket-release tests"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M6-02",
+      "milestone": "M6",
+      "title": "Implement Built-in SFTP, FTP, TCP/UDP Echo/Sink, Iperf benchmark and local Cron servers",
+      "spec_files": ["docs/spec/FR-10.md"],
+      "context_files": ["src/OmniXterm.Servers/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Each server starts on ephemeral/selected port, enforces interface/RO/TTL policy and releases ports on stop",
+        "Automated loopback tests verify SFTP, FTP, Echo, Iperf throughput report and Cron trigger execution"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M6-03",
+      "milestone": "M6",
+      "title": "Implement Network Utilities: async Port/Subnet Scanner (IPv4/IPv6) and TLS/SSL Inspector",
+      "spec_files": ["docs/spec/FR-11.md"],
+      "context_files": ["src/OmniXterm.Tools/"],
+      "acceptance_criteria": [
+        "Async TCP/UDP scanner handles CIDR ranges, banner grabbing, PTR/DNS resolve and CSV/JSON export",
+        "TLS Inspector extracts full certificate chain, SANs, cipher suite, expiry and validation errors",
+        "Integration tests verify scanner against Docker ports and TLS Inspector against self-signed test cert"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M6-04",
+      "milestone": "M6",
+      "title": "Implement Text Diff, Hex Viewer, Formatters, Command Palette (Ctrl+Shift+P) & Theme Importer",
+      "spec_files": ["docs/spec/FR-11.md", "docs/spec/FR-12.md"],
+      "context_files": ["src/OmniXterm.Tools/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Includes local/remote Text Diff, Hex Viewer and JSON/YAML/Base64/Hash tools",
+        "Command Palette (Ctrl+Shift+P) searches all actions, sessions, macros and tools",
+        "Imports Windows Terminal JSON and iTerm2 color schemes cleanly into Fluent Dark/Light themes"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+
+    {
+      "id": "M7-01",
+      "milestone": "M7",
+      "title": "Build OmniXterm.Customizer.exe CLI for enterprise presets and feature policies",
+      "spec_files": ["docs/spec/FR-12.md"],
+      "context_files": ["src/OmniXterm.Customizer/", "src/OmniXterm.Core/"],
+      "acceptance_criteria": [
+        "Generates customized portable bundle with read-only preset sessions, custom branding and policy.json",
+        "Enforces policies at runtime: disable built-in servers, disable password storage, block Telnet/Rsh"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M7-02",
+      "milestone": "M7",
+      "title": "NFR Hardening: RAM/Handle leak stress tests, startup profiling & zero-telemetry security audit",
+      "spec_files": ["docs/spec/NFR.md", "docs/adr/ADR-007.md"],
+      "context_files": ["tests/", "src/"],
+      "acceptance_criteria": [
+        "Cold start UI ready < 1.2s; idle RAM < 75 MB; 10 SSH tabs < 180 MB",
+        "100x open/close cycle stress test (ConPTY + SSH) shows 0 Win32 handle growth",
+        "SecurityCodeScan reports 0 high/critical issues; network audit confirms 0 background telemetry requests"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M7-03",
+      "milestone": "M7",
+      "title": "Release Packaging (Portable ZIP + InnoSetup EXE + SHA256), Final E2E & GitHub Release v1.0.0",
+      "spec_files": ["docs/spec/CI-CD.md"],
+      "context_files": ["scripts/build-release.ps1", ".github/workflows/ci-release.yml"],
+      "acceptance_criteria": [
+        "scripts/build-release.ps1 builds self-contained win-x64 Portable ZIP, InnoSetup installer (MinVersion=10.0.19041) and SHA256SUMS.txt",
+        "Final FlaUI E2E test passes against unpacked Portable OmniXterm.exe (ConPTY command execution + marker file check)",
+        "GitHub Actions ci-release.yml completes green on tag v1.0.0 and publishes release artifacts"
       ],
       "status": "pending",
       "retries": 0

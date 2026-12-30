@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels"
+        x:Class="OmniXterm.UI.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}"
+        Width="1280"
+        Height="800"
+        MinWidth="800"
+        MinHeight="500"
+        Background="#1E1E1E"
+        Foreground="#E6E6E6">
+  <Grid RowDefinitions="*,Auto" ColumnDefinitions="260,*">
+    <Border Grid.Row="0"
+            Grid.Column="0"
+            Background="#252526"
+            BorderBrush="#333333"
+            BorderThickness="0,0,1,0"
+            Padding="12">
+      <StackPanel Spacing="8">
+        <TextBlock Text="Sessions"
+                   FontSize="14"
+                   FontWeight="SemiBold"
+                   Foreground="#CCCCCC" />
+        <TextBlock Text="No active sessions"
+                   FontSize="12"
+                   Foreground="#888888" />
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="0"
+            Grid.Column="1"
+            Background="#1E1E1E"
+            Padding="24">
+      <StackPanel VerticalAlignment="Center"
+                  HorizontalAlignment="Center"
+                  Spacing="8">
+        <TextBlock Text="{Binding Title}"
+                   FontSize="22"
+                   FontWeight="SemiBold"
+                   HorizontalAlignment="Center" />
+        <TextBlock Text="Windows 10+ Native Terminal Workspace"
+                   FontSize="13"
+                   Foreground="#9A9A9A"
+                   HorizontalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="1"
+            Grid.ColumnSpan="2"
+            Background="#007ACC"
+            Padding="10,4">
+      <TextBlock Text="{Binding StatusText}"
+                 FontSize="12"
+                 Foreground="#FFFFFF" />
+    </Border>
+  </Grid>
+</Window>

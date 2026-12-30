@@ -9,12 +9,12 @@ if (-not (Test-Path -LiteralPath $srcDir)) {
 
 $linePatterns = @(
     @{ Name = "NotImplementedException"; Regex = "\bNotImplementedException\b" },
-    @{ Name = "TODO comment";            Regex = "//\s*TODO\b" },
-    @{ Name = "FIXME comment";           Regex = "//\s*FIXME\b" },
-    @{ Name = "HACK comment";            Regex = "//\s*HACK\b" }
+    @{ Name = "TODO comment";            Regex = "(?://+|/\*+)\s*TODO\b" },
+    @{ Name = "FIXME comment";           Regex = "(?://+|/\*+)\s*FIXME\b" },
+    @{ Name = "HACK comment";            Regex = "(?://+|/\*+)\s*HACK\b" }
 )
 
-$emptyCatchRegex = [regex]'(?s)\bcatch\s*(?:\([^)]*\))?\s*\{\s*(?://[^\n]*\s*)*\}'
+$emptyCatchRegex = [regex]'(?s)\bcatch\b(?:\s*\([^)]*\))?(?:\s*when\s*\([^)]*\))?\s*\{\s*(?:(?://[^\n]*|/\*.*?\*/)\s*)*\}'
 $violations = New-Object System.Collections.Generic.List[string]
 
 $csFiles = @(Get-ChildItem -Path $srcDir -Recurse -Filter "*.cs" -File |

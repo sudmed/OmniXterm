@@ -18,7 +18,7 @@
         "scripts/anti-stub-check.ps1 blocks TODO, FIXME, NotImplementedException and empty catch blocks",
         "NetArchTest enforces layer boundaries (Core and Terminal.Core cannot reference Avalonia or UI)"
       ],
-      "status": "pending",
+      "status": "done",
       "retries": 0
     },
     {

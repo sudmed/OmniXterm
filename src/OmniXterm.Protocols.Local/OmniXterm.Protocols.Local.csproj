@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <_ConPtyRid Condition="'$(RuntimeIdentifier)' == 'win-arm64' or '$(Platform)' == 'ARM64'">win-arm64</_ConPtyRid>
+    <_ConPtyRid Condition="'$(_ConPtyRid)' == '' and ('$(RuntimeIdentifier)' == 'win-x86' or '$(Platform)' == 'x86')">win-x86</_ConPtyRid>
+    <_ConPtyRid Condition="'$(_ConPtyRid)' == ''">win-x64</_ConPtyRid>
+    <_ConPtyArch Condition="'$(_ConPtyRid)' == 'win-arm64'">arm64</_ConPtyArch>
+    <_ConPtyArch Condition="'$(_ConPtyRid)' == 'win-x86'">x86</_ConPtyArch>
+    <_ConPtyArch Condition="'$(_ConPtyArch)' == ''">x64</_ConPtyArch>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.Console.ConPTY" GeneratePathProperty="true" ExcludeAssets="build;native" PrivateAssets="all" />
+    <ProjectReference Include="..\OmniXterm.Contracts\OmniXterm.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PkgMicrosoft_Windows_Console_ConPTY)' != ''">
+    <Content Include="$(PkgMicrosoft_Windows_Console_ConPTY)\runtimes\$(_ConPtyRid)\native\conpty.dll"
+             Link="conpty.dll"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Visible="false" />
+    <Content Include="$(PkgMicrosoft_Windows_Console_ConPTY)\build\native\runtimes\$(_ConPtyArch)\OpenConsole.exe"
+             Link="OpenConsole.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OmniXterm.UnitTests" />
+  </ItemGroup>
+</Project>

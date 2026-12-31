@@ -65,15 +65,29 @@
       "retries": 2
     },
     {
-      "id": "M1-03",
+      "id": "M1-03a",
       "milestone": "M1",
-      "title": "Implement ring-buffer ScreenBuffer, disk-backed Scrollback, Regex Search & Syntax Highlighter",
+      "title": "Implement ring-buffer ScreenBuffer, thread-safe disk-backed Scrollback & Plain/Regex Search",
       "spec_files": ["docs/spec/FR-02.md"],
       "context_files": ["src/OmniXterm.Contracts/Terminal/IScreenBuffer.cs", "src/OmniXterm.Terminal.Core/"],
       "acceptance_criteria": [
-        "Supports 10k-1M scrollback lines with compressed spill-to-disk preventing RAM blowup",
-        "Incremental Plain and Regex search with match coordinates and case sensitivity",
-        "Built-in log highlight rules (Linux logs, IP, UUID, errors/warnings) + custom regex rules without blocking parser"
+        "Implements IScreenBuffer with 10k-1M tiered scrollback (hot ring + compressed rolling disk spill with validated spillDirectory)",
+        "ScrollbackStore synchronizes hot-ring/DiskSpillFile transitions and Count invariants so concurrent Push + CopyLine/GetLine never throw or corrupt lines",
+        "Incremental Plain and Regex search (with case sensitivity, post-clear state reset, and per-search/per-line ReDoS timeout protection) passes all unit and concurrency tests"
+      ],
+      "status": "done",
+      "retries": 0
+    },
+    {
+      "id": "M1-03b",
+      "milestone": "M1",
+      "title": "Implement ITerminalHighlightEngine with built-in log/network rules & custom regex rules",
+      "spec_files": ["docs/spec/FR-02.md"],
+      "context_files": ["src/OmniXterm.Contracts/Terminal/ITerminalHighlightEngine.cs", "src/OmniXterm.Terminal.Core/"],
+      "acceptance_criteria": [
+        "Implements ITerminalHighlightEngine decoupled from IScreenBuffer and parser hot path",
+        "Built-in rules cover LinuxSyslog, NetworkAddresses (IPv4/IPv6/CIDR/MAC without matching HH:MM:SS timestamps), Uuids, HttpStatus, LogLevels and CiscoCli",
+        "Custom regex rules enforce strict priority ordering (including under span-buffer truncation) and ReDoS timeout safety"
       ],
       "status": "pending",
       "retries": 0

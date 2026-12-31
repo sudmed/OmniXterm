@@ -59,6 +59,10 @@ internal sealed class FakePtySession : IPtySession
 
     public bool IsDisposed { get; private set; }
 
+    public int DisposeCallCount { get; private set; }
+
+    public TaskCompletionSource? DisposeGate { get; set; }
+
     public (int Columns, int Rows)? LastResize { get; private set; }
 
     public Exception? StartException { get; set; }
@@ -128,8 +132,21 @@ internal sealed class FakePtySession : IPtySession
 
     public ValueTask DisposeAsync()
     {
+        DisposeCallCount++;
+        if (DisposeGate is { } gate && !gate.Task.IsCompleted)
+        {
+            return new ValueTask(CompleteDisposeAsync(gate.Task));
+        }
+
         IsRunning = false;
         IsDisposed = true;
         return ValueTask.CompletedTask;
+    }
+
+    private async Task CompleteDisposeAsync(Task gateTask)
+    {
+        await gateTask;
+        IsRunning = false;
+        IsDisposed = true;
     }
 }

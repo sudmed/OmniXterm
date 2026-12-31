@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:OmniXterm.UI.ViewModels"
+        xmlns:term="using:OmniXterm.UI.Controls.Terminal"
         x:Class="OmniXterm.UI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -22,28 +23,18 @@
                    FontSize="14"
                    FontWeight="SemiBold"
                    Foreground="#CCCCCC" />
-        <TextBlock Text="No active sessions"
+        <TextBlock Text="Local Terminal"
                    FontSize="12"
-                   Foreground="#888888" />
+                   Foreground="#A8A8A8" />
       </StackPanel>
     </Border>
 
     <Border Grid.Row="0"
             Grid.Column="1"
-            Background="#1E1E1E"
-            Padding="24">
-      <StackPanel VerticalAlignment="Center"
-                  HorizontalAlignment="Center"
-                  Spacing="8">
-        <TextBlock Text="{Binding Title}"
-                   FontSize="22"
-                   FontWeight="SemiBold"
-                   HorizontalAlignment="Center" />
-        <TextBlock Text="Windows 10+ Native Terminal Workspace"
-                   FontSize="13"
-                   Foreground="#9A9A9A"
-                   HorizontalAlignment="Center" />
-      </StackPanel>
+            Background="#1E1E1E">
+      <term:TerminalHostView x:Name="PrimaryTerminalHost"
+                             HorizontalAlignment="Stretch"
+                             VerticalAlignment="Stretch" />
     </Border>
 
     <Border Grid.Row="1"

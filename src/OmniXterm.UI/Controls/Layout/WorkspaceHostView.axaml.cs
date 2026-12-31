@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using OmniXterm.Contracts.Layout;
+using OmniXterm.Contracts.Protocols;
 using OmniXterm.Core.Layout;
 using OmniXterm.UI.Controls.Terminal;
 
@@ -12,6 +13,7 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
     public const double TearOffDragThreshold = 28.0;
 
     private readonly SplitLayoutTreeService _treeService = new();
+    private readonly WorkspacePaneSessionManager _sessionManager = new();
     private readonly List<WorkspaceTab> _tabs = [];
     private readonly Dictionary<string, Action<string>> _tabTitleHandlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Border> _tabItemBorders = new(StringComparer.Ordinal);
@@ -25,6 +27,7 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
     {
         InitializeComponent();
         AssignAutomationIds();
+        InitializeShellPicker();
         AddHandler(KeyDownEvent, OnWorkspaceKeyDown, RoutingStrategies.Tunnel);
     }
 
@@ -56,16 +59,20 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
 
     public event Action? LastTabClosed;
 
-    public WorkspaceTab CreateNewTab(string? title = null, bool select = true)
+    public WorkspaceTab CreateNewTab(string? title = null, bool select = true, LocalShellInfo? shell = null)
     {
         ThrowIfDisposed();
 
         int number = Interlocked.Increment(ref _tabCounter);
-        string resolvedTitle = string.IsNullOrWhiteSpace(title) ? $"Terminal {number}" : title;
+        string resolvedTitle = !string.IsNullOrWhiteSpace(title)
+            ? title
+            : shell is not null ? shell.DisplayName : $"Terminal {number}";
         var tab = new WorkspaceTab(
             title: resolvedTitle,
             treeService: _treeService,
-            terminalHostFactory: TerminalHostFactory);
+            terminalHostFactory: TerminalHostFactory,
+            paneInitialized: OnPaneInitialized,
+            initialShell: shell);
 
         AddExistingTab(tab, select);
         return tab;
@@ -82,6 +89,7 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
         }
 
         _tabs.Add(tab);
+        tab.PaneInitialized = OnPaneInitialized;
         SubscribeTab(tab);
 
         if (select || _activeTab is null)
@@ -115,6 +123,7 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
         }
 
         UnsubscribeTab(tab);
+        tab.PaneInitialized = null;
         _tabs.RemoveAt(index);
 
         if (wasActive)
@@ -243,6 +252,8 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
             return;
         }
 
+        UnsubscribeShellPicker();
+        _sessionManager.CancelSync();
         List<WorkspaceTab> tabs = ReleaseAllTabs();
         LayoutDisposal.DisposeAllSync(tabs, static tab => tab.DisposeSyncResources());
     }
@@ -254,6 +265,8 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
             return;
         }
 
+        UnsubscribeShellPicker();
+        await _sessionManager.CancelAndDrainAsync().ConfigureAwait(true);
         List<WorkspaceTab> tabs = ReleaseAllTabs();
         await LayoutDisposal.DisposeAllAsync(tabs, static tab => tab.DisposeAsync()).ConfigureAwait(true);
     }

@@ -1,4 +1,5 @@
 using System.Text;
+using OmniXterm.Contracts.Protocols;
 using OmniXterm.Contracts.Terminal;
 using OmniXterm.UI.Controls.Terminal;
 
@@ -161,4 +162,46 @@ internal sealed class FakePtySession : IPtySession
 
         IsDisposed = true;
     }
+}
+
+internal sealed class SpyPtySessionFactory : IPtySessionFactory
+{
+    private readonly List<(PtyOptions Options, FakePtySession Session)> _created = [];
+
+    public IReadOnlyList<(PtyOptions Options, FakePtySession Session)> Created => _created;
+
+    public IPtySession Create(PtyOptions options)
+    {
+        var session = new FakePtySession();
+        _created.Add((options, session));
+        return session;
+    }
+}
+
+internal sealed class StubLocalShellDetector : ILocalShellDetector
+{
+    private readonly IReadOnlyList<LocalShellInfo> _shells;
+
+    public StubLocalShellDetector(IReadOnlyList<LocalShellInfo> shells)
+    {
+        _shells = shells;
+    }
+
+    public int DetectCallCount { get; private set; }
+
+    public Task<IReadOnlyList<LocalShellInfo>> DetectAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        DetectCallCount++;
+        return Task.FromResult(_shells);
+    }
+
+    public static IReadOnlyList<LocalShellInfo> CreateSampleShells() =>
+    [
+        new LocalShellInfo("pwsh", "PowerShell 7", @"C:\Program Files\PowerShell\7\pwsh.exe", "", false, ShellKind.PowerShellCore, IsDefault: true),
+        new LocalShellInfo("powershell", "Windows PowerShell", @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "", false, ShellKind.WindowsPowerShell),
+        new LocalShellInfo("cmd", "Command Prompt", @"C:\Windows\System32\cmd.exe", "", false, ShellKind.CommandPrompt),
+        new LocalShellInfo("git-bash", "Git Bash", @"C:\Program Files\Git\bin\bash.exe", "--login -i", false, ShellKind.GitBash),
+        new LocalShellInfo("wsl:Ubuntu", "WSL: Ubuntu (WSL2)", @"C:\Windows\System32\wsl.exe", "-d Ubuntu", true, ShellKind.Wsl),
+    ];
 }

@@ -231,12 +231,22 @@ public sealed class WorkspaceWindowCoordinator
             sourceWindow.IsPortableMode,
             coordinator: this,
             initialTab: detachedTab,
-            terminalHostFactory: sourceWindow.Workspace.TerminalHostFactory)
+            terminalHostFactory: sourceWindow.Workspace.TerminalHostFactory,
+            shellDetector: sourceWindow.CustomShellDetector,
+            ptySessionFactory: sourceWindow.CustomPtySessionFactory)
         {
-            AutoStartLocalShell = false,
+            AutoStartLocalShell = sourceWindow.AutoStartLocalShell,
             DataContext = new MainWindowViewModel(),
         };
 
+        if (sourceWindow.Workspace.DetectedShells.Count > 0)
+        {
+            window.Workspace.ApplyShellSnapshot(
+                sourceWindow.Workspace.DetectedShells,
+                sourceWindow.Workspace.SelectedDefaultShell);
+        }
+
+        window.Workspace.AutoStartPaneSessions = sourceWindow.Workspace.AutoStartPaneSessions;
         return window;
     }
 

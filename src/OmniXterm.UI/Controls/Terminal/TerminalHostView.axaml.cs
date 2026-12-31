@@ -84,8 +84,6 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
         }
 
         ILocalShellDetector shellDetector = detector ?? new WindowsLocalShellDetector();
-        IPtySessionFactory sessionFactory = factory ?? new ConPtySessionFactory();
-
         IReadOnlyList<LocalShellInfo> shells = await shellDetector.DetectAsync(ct).ConfigureAwait(true);
         LocalShellInfo? selected = shells.FirstOrDefault(s => s.IsDefault) ?? shells.FirstOrDefault();
         if (selected is null || IsDisposed)
@@ -93,7 +91,22 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
             return;
         }
 
-        IPtySession session = sessionFactory.Create(PtyOptions.FromShell(selected));
+        await StartShellAsync(selected, factory, ct).ConfigureAwait(true);
+    }
+
+    public async Task StartShellAsync(
+        LocalShellInfo shell,
+        IPtySessionFactory? factory = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        IPtySessionFactory sessionFactory = factory ?? new ConPtySessionFactory();
+        IPtySession session = sessionFactory.Create(PtyOptions.FromShell(shell));
         if (IsDisposed)
         {
             await session.DisposeAsync().ConfigureAwait(false);
@@ -231,6 +244,7 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
             ApplySearchStateToTerminal(_searchSession.CurrentMatch, scrollToMatch: false);
         }
 
+        Terminal.NotifyBufferUpdated();
         Terminal.RequestRedraw();
     }
 

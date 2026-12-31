@@ -14,7 +14,9 @@ public sealed class TerminalPalette
 
     public Color DefaultForeground { get; init; } = Color.FromRgb(0xE6, 0xE6, 0xE6);
 
-    public Color CursorColor { get; init; } = Color.FromRgb(0xD4, 0xD4, 0xD4);
+    public Color CursorColor { get; init; } = Color.FromRgb(0xF0, 0xF0, 0xF0);
+
+    public Color CursorForegroundColor { get; init; } = Color.FromRgb(0x1E, 0x1E, 0x1E);
 
     public Color SelectionColor { get; init; } = Color.FromArgb(0x78, 0x26, 0x4F, 0x78);
 
@@ -63,6 +65,32 @@ public sealed class TerminalPalette
         }
     }
 
+    public void ResolveHighContrastCursorColors(
+        Color cellBackground,
+        out Color cursorFill,
+        out Color cursorForeground)
+    {
+        double bgLuminance = ComputeRelativeLuminance(cellBackground);
+        double defaultCursorLuminance = ComputeRelativeLuminance(CursorColor);
+        if (Math.Abs(defaultCursorLuminance - bgLuminance) >= 0.35)
+        {
+            cursorFill = CursorColor;
+            cursorForeground = defaultCursorLuminance >= 0.45 ? CursorForegroundColor : DefaultForeground;
+            return;
+        }
+
+        if (bgLuminance >= 0.5)
+        {
+            cursorFill = CursorForegroundColor;
+            cursorForeground = DefaultForeground;
+        }
+        else
+        {
+            cursorFill = CursorColor;
+            cursorForeground = CursorForegroundColor;
+        }
+    }
+
     public static Color ToAvaloniaColor(uint rgba)
     {
         TerminalColor color = TerminalColor.FromRgba(rgba);
@@ -75,5 +103,10 @@ public sealed class TerminalPalette
         byte g = (byte)((foreground.G * 65 + background.G * 35) / 100);
         byte b = (byte)((foreground.B * 65 + background.B * 35) / 100);
         return Color.FromArgb(foreground.A, r, g, b);
+    }
+
+    private static double ComputeRelativeLuminance(Color color)
+    {
+        return ((0.2126 * color.R) + (0.7152 * color.G) + (0.0722 * color.B)) / 255.0;
     }
 }

@@ -1,4 +1,5 @@
 using OmniXterm.Contracts.Layout;
+using OmniXterm.Contracts.Protocols;
 using OmniXterm.Core.Layout;
 using OmniXterm.UI.Controls.Terminal;
 
@@ -11,6 +12,7 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
     private readonly Dictionary<string, TerminalHostView> _hosts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Action<string>> _titleHandlers = new(StringComparer.Ordinal);
 
+    private Action<TerminalHostView, LocalShellInfo?>? _paneInitialized;
     private long _paneSequence;
     private int _disposed;
     private string _title;
@@ -19,17 +21,26 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
         string? tabId = null,
         string? title = null,
         SplitLayoutTreeService? treeService = null,
-        Func<string, TerminalHostView>? terminalHostFactory = null)
+        Func<string, TerminalHostView>? terminalHostFactory = null,
+        Action<TerminalHostView, LocalShellInfo?>? paneInitialized = null,
+        LocalShellInfo? initialShell = null)
     {
         TabId = string.IsNullOrWhiteSpace(tabId) ? $"tab-{Guid.NewGuid():N}" : tabId;
         _title = string.IsNullOrWhiteSpace(title) ? "Terminal" : title;
         _treeService = treeService ?? new SplitLayoutTreeService();
         _hostFactory = terminalHostFactory ?? (_ => new TerminalHostView());
+        _paneInitialized = paneInitialized;
 
         string initialPaneId = NextPaneId();
         RootNode = _treeService.CreateSingle(initialPaneId, TabId);
         FocusedPaneId = initialPaneId;
-        RegisterHost(initialPaneId, CreateHost(initialPaneId));
+        RegisterHost(initialPaneId, CreateHost(initialPaneId, initialShell));
+    }
+
+    internal Action<TerminalHostView, LocalShellInfo?>? PaneInitialized
+    {
+        get => _paneInitialized;
+        set => _paneInitialized = value;
     }
 
     public string TabId { get; }
@@ -85,26 +96,31 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
 
     public IReadOnlyList<SplitLeafNode> GetLeaves() => _treeService.GetLeaves(RootNode);
 
-    public string SplitFocusedPane(SplitOrientation orientation, double ratio = SplitLayoutTreeService.DefaultSplitRatio)
+    public string SplitFocusedPane(
+        SplitOrientation orientation,
+        double ratio = SplitLayoutTreeService.DefaultSplitRatio,
+        LocalShellInfo? shell = null)
     {
-        return SplitPane(FocusedPaneId, orientation, ratio);
+        return SplitPane(FocusedPaneId, orientation, ratio, shell);
     }
 
     public string SplitPane(
         string targetPaneId,
         SplitOrientation orientation,
-        double ratio = SplitLayoutTreeService.DefaultSplitRatio)
+        double ratio = SplitLayoutTreeService.DefaultSplitRatio,
+        LocalShellInfo? shell = null)
     {
         ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrWhiteSpace(targetPaneId);
 
         string newPaneId = NextPaneId();
         RootNode = _treeService.SplitPane(RootNode, targetPaneId, orientation, newPaneId, ratio);
-        RegisterHost(newPaneId, CreateHost(newPaneId));
+        RegisterHost(newPaneId, CreateHost(newPaneId, shell));
         FocusedPaneId = newPaneId;
 
         LayoutChanged?.Invoke();
         FocusChanged?.Invoke(FocusedPaneId);
+        ActiveTerminalHost?.TerminalControl.Focus();
         return newPaneId;
     }
 
@@ -134,6 +150,7 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
 
         LayoutChanged?.Invoke();
         FocusChanged?.Invoke(FocusedPaneId);
+        ActiveTerminalHost?.TerminalControl.Focus();
 
         if (removedHost is not null)
         {
@@ -178,7 +195,7 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
         {
             if (!_hosts.ContainsKey(leaf.PaneId))
             {
-                RegisterHost(leaf.PaneId, CreateHost(leaf.PaneId));
+                RegisterHost(leaf.PaneId, CreateHost(leaf.PaneId, shell: null));
             }
         }
 
@@ -190,6 +207,7 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
 
         LayoutChanged?.Invoke();
         FocusChanged?.Invoke(FocusedPaneId);
+        ActiveTerminalHost?.TerminalControl.Focus();
 
         await LayoutDisposal.DisposeAllAsync(removedHosts, static host => host.DisposeAsync()).ConfigureAwait(true);
     }

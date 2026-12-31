@@ -41,6 +41,11 @@
                   Content="+"
                   ToolTip.Tip="New Tab (Ctrl+Shift+T)"
                   Click="OnNewTabClick" />
+          <Button x:Name="ShellPickerButton"
+                  Classes="workspace-tool"
+                  Content="▾"
+                  Padding="5,2"
+                  ToolTip.Tip="Choose Shell Profile" />
         </StackPanel>
 
         <StackPanel Grid.Column="1"

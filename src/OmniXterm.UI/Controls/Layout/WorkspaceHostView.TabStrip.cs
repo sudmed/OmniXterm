@@ -27,6 +27,7 @@ public sealed partial class WorkspaceHostView
         AutomationProperties.SetAutomationId(this, "WorkspaceHostView");
         AutomationProperties.SetAutomationId(TabStripChrome, "WorkspaceTabStripChrome");
         AutomationProperties.SetAutomationId(NewTabButton, "NewTabButton");
+        AutomationProperties.SetAutomationId(ShellPickerButton, "ShellPickerButton");
         AutomationProperties.SetAutomationId(SplitHButton, "SplitHButton");
         AutomationProperties.SetAutomationId(SplitVButton, "SplitVButton");
         AutomationProperties.SetAutomationId(ClosePaneButton, "ClosePaneButton");

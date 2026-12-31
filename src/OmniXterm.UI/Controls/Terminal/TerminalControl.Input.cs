@@ -8,13 +8,19 @@ public sealed partial class TerminalControl
 {
     public async Task CopySelectionAsync(CancellationToken ct = default)
     {
-        IScreenBuffer? buffer = _screenBuffer;
-        if (buffer is null || _selection.CurrentSelection is not { } selection || selection.IsEmpty)
+        string text = ExtractSelectionText();
+        if (!string.IsNullOrEmpty(text))
         {
-            return;
+            await _clipboard.SetTextAsync(text, ct).ConfigureAwait(true);
         }
+    }
 
-        string text = buffer.ExtractText(selection);
+    public async Task CopyAndClearSelectionAsync(CancellationToken ct = default)
+    {
+        string text = ExtractSelectionText();
+        _selection.Clear();
+        InvalidateVisual();
+
         if (!string.IsNullOrEmpty(text))
         {
             await _clipboard.SetTextAsync(text, ct).ConfigureAwait(true);
@@ -35,6 +41,7 @@ public sealed partial class TerminalControl
         }
 
         ScrollOffset = 0;
+        ResetCursorVisibilityOnInput();
         EmitInput(payload);
         return true;
     }
@@ -57,6 +64,7 @@ public sealed partial class TerminalControl
         if (TerminalKeyEncoder.TryEncodeKey(e.Key, e.KeyModifiers, modes, out byte[] encoded))
         {
             ScrollOffset = 0;
+            ResetCursorVisibilityOnInput();
             EmitInput(encoded);
             e.Handled = true;
         }
@@ -74,6 +82,7 @@ public sealed partial class TerminalControl
         if (encoded.Length > 0)
         {
             ScrollOffset = 0;
+            ResetCursorVisibilityOnInput();
             EmitInput(encoded);
             e.Handled = true;
         }
@@ -120,6 +129,38 @@ public sealed partial class TerminalControl
         return _screenBuffer is not null
             && _selection.CurrentSelection is { } selection
             && !selection.IsEmpty;
+    }
+
+    private string ExtractSelectionText()
+    {
+        IScreenBuffer? buffer = _screenBuffer;
+        if (buffer is null || _selection.CurrentSelection is not { } selection || selection.IsEmpty)
+        {
+            return string.Empty;
+        }
+
+        return TrimTrailingSpacesPerLine(buffer.ExtractText(selection));
+    }
+
+    internal static string TrimTrailingSpacesPerLine(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        if (!text.Contains('\n', StringComparison.Ordinal))
+        {
+            return text.TrimEnd(' ');
+        }
+
+        string[] lines = text.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            lines[i] = lines[i].TrimEnd(' ');
+        }
+
+        return string.Join('\n', lines);
     }
 
     private void EmitInput(byte[] bytes)

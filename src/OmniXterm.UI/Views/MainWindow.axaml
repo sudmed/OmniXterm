@@ -19,15 +19,32 @@
             BorderBrush="#333333"
             BorderThickness="0,0,1,0"
             Padding="12">
-      <StackPanel Spacing="8">
-        <TextBlock Text="Sessions"
+      <Grid RowDefinitions="Auto,Auto,*">
+        <TextBlock Grid.Row="0"
+                   Text="Sessions"
                    FontSize="14"
                    FontWeight="SemiBold"
-                   Foreground="#CCCCCC" />
-        <TextBlock Text="Local Terminal"
-                   FontSize="12"
-                   Foreground="#A8A8A8" />
-      </StackPanel>
+                   Foreground="#CCCCCC"
+                   Margin="0,0,0,8" />
+        <TextBlock Grid.Row="1"
+                   Text="Local Shells"
+                   FontSize="11"
+                   FontWeight="Medium"
+                   Foreground="#8E8E93"
+                   Margin="0,0,0,6" />
+        <ScrollViewer Grid.Row="2"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="4">
+            <StackPanel x:Name="LocalShellsListPanel"
+                        Spacing="4" />
+            <TextBlock x:Name="SidebarShellsEmptyHint"
+                       Text="Local Terminal"
+                       FontSize="12"
+                       Foreground="#A8A8A8" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
     </Border>
 
     <Border Grid.Row="0"

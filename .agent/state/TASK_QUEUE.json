@@ -118,7 +118,7 @@
         "Includes TerminalKeyEncoder (with F3 pass-through when search is inactive) and TerminalSearchBar verified by headless UI tests in tests/OmniXterm.UiTests"
       ],
       "status": "done",
-      "retries": 0
+      "retries": 1
     },
     {
       "id": "M1-05b",

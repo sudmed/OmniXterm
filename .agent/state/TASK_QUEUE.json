@@ -131,7 +131,7 @@
         "MainWindow.OnClosing enforces re-entrancy-safe async PTY shutdown (if (_isShutdownInProgress) { e.Cancel = true; return; }) until session disposal completes",
         "Headless UI tests in tests/OmniXterm.UiTests verify search bar navigation (F3/Shift+F3), host session lifecycle and repeated OnClosing re-entrancy during async PTY disposal"
       ],
-      "status": "pending",
+      "status": "done",
       "retries": 0
     },
     {

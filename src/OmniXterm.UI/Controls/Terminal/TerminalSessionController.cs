@@ -187,8 +187,14 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
         }
 
         UnsubscribeParserEvents();
-        await DetachCurrentSessionAsync().ConfigureAwait(false);
-        DisposeBufferResources();
+        try
+        {
+            await DetachCurrentSessionAsync(propagateDisposeFaults: true).ConfigureAwait(false);
+        }
+        finally
+        {
+            DisposeBufferResources();
+        }
     }
 
     private (int Columns, int Rows) GetBufferDimensions()
@@ -209,12 +215,12 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
         }
     }
 
-    private async Task DetachCurrentSessionAsync()
+    private async Task DetachCurrentSessionAsync(bool propagateDisposeFaults = false)
     {
         IPtySession? session = Interlocked.Exchange(ref _ptySession, null);
         if (session is not null)
         {
-            await DetachSessionAsync(session).ConfigureAwait(false);
+            await DetachSessionAsync(session, propagateDisposeFaults).ConfigureAwait(false);
         }
     }
 
@@ -222,15 +228,35 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
     {
         if (ReferenceEquals(Interlocked.CompareExchange(ref _ptySession, null, session), session))
         {
-            await DetachSessionAsync(session).ConfigureAwait(false);
+            await DetachSessionAsync(session, propagateDisposeFaults: false).ConfigureAwait(false);
         }
     }
 
-    private async Task DetachSessionAsync(IPtySession session)
+    private async Task DetachSessionAsync(IPtySession session, bool propagateDisposeFaults = false)
     {
         session.DataReceived -= OnPtyDataReceived;
         session.Exited -= OnPtyExited;
-        await DisposeSessionSafelyAsync(session).ConfigureAwait(false);
+
+        if (propagateDisposeFaults)
+        {
+            await DisposeSessionAsync(session).ConfigureAwait(false);
+        }
+        else
+        {
+            await DisposeSessionSafelyAsync(session).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task DisposeSessionAsync(IPtySession session)
+    {
+        try
+        {
+            await session.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            Debug.WriteLine($"PTY session already disposed: {ex.Message}");
+        }
     }
 
     private static async Task DisposeSessionSafelyAsync(IPtySession session)

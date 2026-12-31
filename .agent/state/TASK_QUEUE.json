@@ -2,7 +2,7 @@
   "project": "OmniXterm",
   "target_os": "Windows 10 (build 19041+) / Windows 11 x64",
   "target_framework": "net9.0-windows10.0.19041.0",
-  "current_milestone": "M1",
+  "current_milestone": "M2",
   "max_retries_per_task": 3,
   "tasks": [
     {
@@ -144,8 +144,8 @@
         "Arbitrary recursive horizontal/vertical splits, quick grid presets (1/2/4/6/9), tab drag tear-off and dock-in",
         "Avalonia.Headless.XUnit tests cover split creation, focus switching, closing panes and resizing without crash"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 2
     },
 
     {

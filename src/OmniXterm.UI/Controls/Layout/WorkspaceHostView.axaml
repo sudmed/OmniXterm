@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:layout="using:OmniXterm.UI.Controls.Layout"
+             x:Class="OmniXterm.UI.Controls.Layout.WorkspaceHostView">
+  <UserControl.Styles>
+    <Style Selector="Button.workspace-tool">
+      <Setter Property="Background" Value="#2D2D30" />
+      <Setter Property="Foreground" Value="#E6E6E6" />
+      <Setter Property="BorderBrush" Value="#3F3F46" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.workspace-tool:pointerover">
+      <Setter Property="Background" Value="#3E3E42" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*">
+    <Border x:Name="TabStripChrome"
+            Grid.Row="0"
+            Background="#252526"
+            BorderBrush="#333333"
+            BorderThickness="0,0,0,1"
+            Padding="6,4">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0"
+                    Orientation="Horizontal"
+                    Spacing="4"
+                    VerticalAlignment="Center">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="TabItemsPanel"
+                        Orientation="Horizontal"
+                        Spacing="4" />
+          </ScrollViewer>
+          <Button x:Name="NewTabButton"
+                  Classes="workspace-tool"
+                  Content="+"
+                  ToolTip.Tip="New Tab (Ctrl+Shift+T)"
+                  Click="OnNewTabClick" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="4"
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center">
+          <Button x:Name="SplitHButton"
+                  Classes="workspace-tool"
+                  Content="Split H"
+                  ToolTip.Tip="Split Horizontally"
+                  Click="OnSplitHorizontalClick" />
+          <Button x:Name="SplitVButton"
+                  Classes="workspace-tool"
+                  Content="Split V"
+                  ToolTip.Tip="Split Vertically"
+                  Click="OnSplitVerticalClick" />
+          <Button x:Name="ClosePaneButton"
+                  Classes="workspace-tool"
+                  Content="Close Pane"
+                  ToolTip.Tip="Close Focused Pane"
+                  Click="OnClosePaneClick" />
+          <Button x:Name="Preset1Button"
+                  Classes="workspace-tool"
+                  Content="1"
+                  ToolTip.Tip="Single Pane Preset"
+                  Click="OnPreset1Click" />
+          <Button x:Name="Preset2Button"
+                  Classes="workspace-tool"
+                  Content="2"
+                  ToolTip.Tip="2-Pane Horizontal Preset"
+                  Click="OnPreset2Click" />
+          <Button x:Name="Preset4Button"
+                  Classes="workspace-tool"
+                  Content="4"
+                  ToolTip.Tip="2x2 Grid Preset"
+                  Click="OnPreset4Click" />
+          <Button x:Name="Preset6Button"
+                  Classes="workspace-tool"
+                  Content="6"
+                  ToolTip.Tip="3x2 Grid Preset"
+                  Click="OnPreset6Click" />
+          <Button x:Name="Preset9Button"
+                  Classes="workspace-tool"
+                  Content="9"
+                  ToolTip.Tip="3x3 Grid Preset"
+                  Click="OnPreset9Click" />
+          <Button x:Name="TearOffTabButton"
+                  Classes="workspace-tool"
+                  Content="Pop Out"
+                  ToolTip.Tip="Tear Off Active Tab"
+                  Click="OnTearOffClick" />
+          <Button x:Name="FocusModeButton"
+                  Classes="workspace-tool"
+                  Content="Zen"
+                  ToolTip.Tip="Toggle Focus/Zen Mode (F11 / Ctrl+Shift+Z)"
+                  Click="OnFocusModeClick" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <layout:SplitPaneContainer x:Name="PaneContainer"
+                               Grid.Row="1"
+                               HorizontalAlignment="Stretch"
+                               VerticalAlignment="Stretch" />
+  </Grid>
+</UserControl>

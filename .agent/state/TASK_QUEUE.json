@@ -61,8 +61,8 @@
         "Fuzz test with 10,000 malformed byte streams completes with 0 unhandled exceptions",
         "Benchmark throughput >= 150 MB/s on 50 MB ANSI stream"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 2
     },
     {
       "id": "M1-03",

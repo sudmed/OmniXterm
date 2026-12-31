@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:OmniXterm.UI.ViewModels"
-        xmlns:term="using:OmniXterm.UI.Controls.Terminal"
+        xmlns:layout="using:OmniXterm.UI.Controls.Layout"
         x:Class="OmniXterm.UI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -11,8 +11,9 @@
         MinHeight="500"
         Background="#1E1E1E"
         Foreground="#E6E6E6">
-  <Grid RowDefinitions="*,Auto" ColumnDefinitions="260,*">
-    <Border Grid.Row="0"
+  <Grid x:Name="RootLayoutGrid" RowDefinitions="*,Auto" ColumnDefinitions="260,*">
+    <Border x:Name="SidebarChrome"
+            Grid.Row="0"
             Grid.Column="0"
             Background="#252526"
             BorderBrush="#333333"
@@ -32,12 +33,13 @@
     <Border Grid.Row="0"
             Grid.Column="1"
             Background="#1E1E1E">
-      <term:TerminalHostView x:Name="PrimaryTerminalHost"
-                             HorizontalAlignment="Stretch"
-                             VerticalAlignment="Stretch" />
+      <layout:WorkspaceHostView x:Name="WorkspaceHost"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Stretch" />
     </Border>
 
-    <Border Grid.Row="1"
+    <Border x:Name="StatusBarChrome"
+            Grid.Row="1"
             Grid.ColumnSpan="2"
             Background="#007ACC"
             Padding="10,4">

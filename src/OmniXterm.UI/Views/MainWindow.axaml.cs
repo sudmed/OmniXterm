@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using OmniXterm.Contracts.Protocols;
+using OmniXterm.Contracts.Terminal;
 using OmniXterm.Core;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.Controls.Terminal;
@@ -21,6 +23,8 @@ public sealed partial class MainWindow : Window
 
     private TerminalHostView _lastActiveTerminalHost;
     private Task? _shellStartTask;
+    private bool _hasCustomShellDetector;
+    private bool _hasCustomPtyFactory;
     private bool _isShutdownInProgress;
     private bool _isShutdownComplete;
 
@@ -38,7 +42,9 @@ public sealed partial class MainWindow : Window
         bool isPortableMode,
         WorkspaceWindowCoordinator coordinator,
         WorkspaceTab? initialTab = null,
-        Func<string, TerminalHostView>? terminalHostFactory = null)
+        Func<string, TerminalHostView>? terminalHostFactory = null,
+        ILocalShellDetector? shellDetector = null,
+        IPtySessionFactory? ptySessionFactory = null)
     {
         ArgumentNullException.ThrowIfNull(coordinator);
 
@@ -50,7 +56,18 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetAutomationId(this, "OmniXtermMainWindow");
 
         WorkspaceHost.TerminalHostFactory = terminalHostFactory;
+        if (shellDetector is not null)
+        {
+            ShellDetector = shellDetector;
+        }
+
+        if (ptySessionFactory is not null)
+        {
+            PtySessionFactory = ptySessionFactory;
+        }
+
         WireWorkspaceEvents();
+        InitializeSidebarShells();
 
         if (initialTab is not null)
         {
@@ -73,6 +90,34 @@ public sealed partial class MainWindow : Window
     public bool IsDarkTitleBarApplied { get; private set; }
 
     public bool AutoStartLocalShell { get; set; } = true;
+
+    public ILocalShellDetector ShellDetector
+    {
+        get => WorkspaceHost.ShellDetector;
+        set
+        {
+            WorkspaceHost.ShellDetector = value;
+            _hasCustomShellDetector = value is not null;
+        }
+    }
+
+    public IPtySessionFactory PtySessionFactory
+    {
+        get => WorkspaceHost.PtySessionFactory;
+        set
+        {
+            WorkspaceHost.PtySessionFactory = value;
+            _hasCustomPtyFactory = value is not null;
+        }
+    }
+
+    public IReadOnlyList<LocalShellInfo> DetectedShells => WorkspaceHost.DetectedShells;
+
+    public StackPanel LocalShellsPanel => LocalShellsListPanel;
+
+    internal ILocalShellDetector? CustomShellDetector => _hasCustomShellDetector ? ShellDetector : null;
+
+    internal IPtySessionFactory? CustomPtySessionFactory => _hasCustomPtyFactory ? PtySessionFactory : null;
 
     public WorkspaceHostView Workspace => WorkspaceHost;
 
@@ -112,11 +157,14 @@ public sealed partial class MainWindow : Window
         ApplyNativeChrome();
         WorkspaceHost.ActiveTerminalHost?.TerminalControl.Focus();
 
-        if (AutoStartLocalShell &&
-            !_hasInitialTab &&
-            Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime)
+        bool isDesktopLifetime = Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
+        bool shouldAutoStart = AutoStartLocalShell && (_hasCustomPtyFactory || isDesktopLifetime);
+        bool shouldDetectShells = _hasCustomShellDetector || shouldAutoStart || isDesktopLifetime;
+
+        WorkspaceHost.AutoStartPaneSessions = shouldAutoStart;
+        if (shouldDetectShells || shouldAutoStart)
         {
-            _shellStartTask = StartLocalShellSafelyAsync();
+            _shellStartTask = InitializeWorkspaceSessionsAsync(shouldDetectShells, shouldAutoStart);
         }
     }
 
@@ -138,6 +186,7 @@ public sealed partial class MainWindow : Window
 
         bool requiresAsyncCleanup =
             WorkspaceHost.HasAttachedSessions ||
+            WorkspaceHost.HasPendingSessionStarts ||
             (_shellStartTask is not null && !_shellStartTask.IsCompleted);
 
         if (requiresAsyncCleanup)
@@ -161,6 +210,8 @@ public sealed partial class MainWindow : Window
         WorkspaceHost.TabTearOffRequested += OnTabTearOffRequested;
         WorkspaceHost.LastTabClosed += OnLastTabClosed;
         WorkspaceHost.ActiveTabTitleChanged += OnActiveTabTitleChanged;
+        WorkspaceHost.DetectedShellsChanged += OnWorkspaceDetectedShellsChanged;
+        WorkspaceHost.SelectedDefaultShellChanged += OnWorkspaceSelectedDefaultShellChanged;
     }
 
     private void UnwireWorkspaceEvents()
@@ -170,6 +221,8 @@ public sealed partial class MainWindow : Window
         WorkspaceHost.TabTearOffRequested -= OnTabTearOffRequested;
         WorkspaceHost.LastTabClosed -= OnLastTabClosed;
         WorkspaceHost.ActiveTabTitleChanged -= OnActiveTabTitleChanged;
+        WorkspaceHost.DetectedShellsChanged -= OnWorkspaceDetectedShellsChanged;
+        WorkspaceHost.SelectedDefaultShellChanged -= OnWorkspaceSelectedDefaultShellChanged;
     }
 
     private void OnActiveTabChanged(WorkspaceTab? tab)
@@ -230,25 +283,27 @@ public sealed partial class MainWindow : Window
         IsDarkTitleBarApplied = Win32DwmInterop.TryApplyDarkTitleBar(hwnd, useDarkTitleBar);
     }
 
-    private async Task StartLocalShellSafelyAsync()
+    private async Task InitializeWorkspaceSessionsAsync(bool shouldDetectShells, bool shouldAutoStart)
     {
-        TerminalHostView? initialHost = WorkspaceHost.ActiveTerminalHost;
-        if (initialHost is null)
-        {
-            return;
-        }
-
         try
         {
-            await initialHost.StartLocalShellAsync(ct: _lifetimeCts.Token).ConfigureAwait(true);
+            if (shouldDetectShells && WorkspaceHost.DetectedShells.Count == 0)
+            {
+                await WorkspaceHost.RefreshDetectedShellsAsync(_lifetimeCts.Token).ConfigureAwait(true);
+            }
+
+            if (shouldAutoStart && !_hasInitialTab)
+            {
+                await WorkspaceHost.EnsureAllPanesStartedAsync(_lifetimeCts.Token).ConfigureAwait(true);
+            }
         }
         catch (OperationCanceledException)
         {
-            Debug.WriteLine("Local shell startup cancelled during window shutdown.");
+            Debug.WriteLine("Workspace session initialization cancelled during window shutdown.");
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"Failed to start local shell: {ex.Message}");
+            Debug.WriteLine($"Failed to initialize workspace sessions: {ex.Message}");
         }
     }
 

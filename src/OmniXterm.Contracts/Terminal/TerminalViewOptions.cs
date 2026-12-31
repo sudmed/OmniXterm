@@ -5,7 +5,7 @@ public sealed record TerminalViewOptions(
     double FontSize = 14.0,
     bool EnableLigatures = true,
     bool CopyOnSelect = false,
-    bool RightClickPaste = false,
+    bool RightClickPaste = true,
     bool ConfirmMultiLinePaste = true,
     CursorStyle DefaultCursorStyle = CursorStyle.BlinkingBlock,
     int ScrollbackLines = ScrollbackOptions.MinRecommendedLines);

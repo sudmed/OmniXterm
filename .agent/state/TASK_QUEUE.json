@@ -147,6 +147,21 @@
       "status": "done",
       "retries": 2
     },
+    {
+      "id": "M1-07",
+      "milestone": "M1",
+      "title": "Unify pane PTY lifecycle, wire ILocalShellDetector UI picker, stabilize cursor & right-click copy/paste",
+      "spec_files": ["docs/spec/FR-02.md", "docs/spec/FR-05.md"],
+      "context_files": ["src/OmniXterm.UI/", "src/OmniXterm.Contracts/"],
+      "acceptance_criteria": [
+        "Unified WorkspacePaneSessionManager manages live ConPTY sessions across all tabs, splits, grid presets, tear-off/dock-in windows and clean async shutdown without leaked PTY handles",
+        "ILocalShellDetector is wired into MainWindow and WorkspaceHostView shell pickers for launching new tabs and split panes with detected local shells",
+        "TerminalControl cursor blinking, focus/activity stability and contrast are reliable without spurious redraws or invisible cursor states",
+        "Right-click copies non-empty selection or pastes when selection is empty, verified with Avalonia Headless UI tests in tests/OmniXterm.UiTests"
+      ],
+      "status": "done",
+      "retries": 1
+    },
 
     {
       "id": "M2-01",

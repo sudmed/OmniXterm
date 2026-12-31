@@ -77,6 +77,12 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
             await DetachSessionAsync(previous).ConfigureAwait(false);
         }
 
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            await ReleaseFailedSessionAsync(session).ConfigureAwait(false);
+            throw new ObjectDisposedException(nameof(TerminalSessionController));
+        }
+
         (int columns, int rows) = GetBufferDimensions();
         if (columns <= 0 || rows <= 0)
         {

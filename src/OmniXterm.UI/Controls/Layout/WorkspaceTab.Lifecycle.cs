@@ -1,4 +1,5 @@
 using OmniXterm.Contracts.Layout;
+using OmniXterm.Contracts.Protocols;
 using OmniXterm.UI.Controls.Terminal;
 
 namespace OmniXterm.UI.Controls.Layout;
@@ -27,10 +28,11 @@ public sealed partial class WorkspaceTab
         await LayoutDisposal.DisposeAllAsync(hosts, static host => host.DisposeAsync()).ConfigureAwait(true);
     }
 
-    private TerminalHostView CreateHost(string paneId)
+    private TerminalHostView CreateHost(string paneId, LocalShellInfo? shell)
     {
         TerminalHostView host = _hostFactory(paneId);
         ArgumentNullException.ThrowIfNull(host);
+        _paneInitialized?.Invoke(host, shell);
         return host;
     }
 

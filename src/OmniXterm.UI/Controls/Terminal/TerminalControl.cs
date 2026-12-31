@@ -29,7 +29,6 @@ public sealed partial class TerminalControl : Control
     private long _scrollOffset;
     private IReadOnlyList<SearchMatch> _searchMatches = [];
     private int _activeSearchMatchIndex = -1;
-    private bool _cursorBlinkVisible = true;
     private bool _redrawPending;
     private int _lastReportedColumns;
     private int _lastReportedRows;
@@ -65,6 +64,7 @@ public sealed partial class TerminalControl : Control
             _screenBuffer = value;
             _scrollOffset = 0;
             _selection.Clear();
+            ResetCursorStateForBuffer(value);
             InvalidateVisual();
         }
     }
@@ -87,6 +87,7 @@ public sealed partial class TerminalControl : Control
             _options = value ?? new TerminalViewOptions();
             _textShaper.ConfigureFont(_options.FontFamily);
             UpdateMetrics();
+            SyncCursorBlinkTimer();
             InvalidateVisual();
         }
     }
@@ -213,16 +214,15 @@ public sealed partial class TerminalControl : Control
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        _isAttachedToVisualTree = true;
         UpdateMetrics();
-        if (IsBlinkCursorActive())
-        {
-            _cursorBlinkTimer.Start();
-        }
+        SyncCursorBlinkTimer();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        _isAttachedToVisualTree = false;
         StopTimers();
     }
 
@@ -238,6 +238,7 @@ public sealed partial class TerminalControl : Control
     {
         base.OnGotFocus(e);
         _cursorBlinkVisible = true;
+        RestartCursorBlinkTimer();
         InvalidateVisual();
     }
 
@@ -257,31 +258,9 @@ public sealed partial class TerminalControl : Control
 
         _redrawPending = false;
         ClampScrollOffset();
+        TrackBufferCursorState(_screenBuffer);
+        SyncCursorBlinkTimer();
         InvalidateVisual();
-    }
-
-    private void OnCursorBlinkTimerTick(object? sender, EventArgs e)
-    {
-        if (!IsBlinkCursorActive())
-        {
-            _cursorBlinkVisible = true;
-            return;
-        }
-
-        _cursorBlinkVisible = !_cursorBlinkVisible;
-        InvalidateVisual();
-    }
-
-    private bool IsBlinkCursorActive()
-    {
-        CursorStyle style = ResolveCursorStyle();
-        return style is CursorStyle.Default or CursorStyle.BlinkingBlock or CursorStyle.BlinkingUnderline or CursorStyle.BlinkingBar;
-    }
-
-    private CursorStyle ResolveCursorStyle()
-    {
-        CursorStyle bufferStyle = _screenBuffer?.CursorStyle ?? CursorStyle.Default;
-        return bufferStyle == CursorStyle.Default ? _options.DefaultCursorStyle : bufferStyle;
     }
 
     private void ClampScrollOffset()

@@ -6,6 +6,8 @@ namespace OmniXterm.UI.Controls.Terminal;
 
 public sealed partial class TerminalControl
 {
+    private bool _bypassedMouseReportRightClick;
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
@@ -18,15 +20,21 @@ public sealed partial class TerminalControl
         }
 
         PointerPoint pointerPoint = e.GetCurrentPoint(this);
+        if (pointerPoint.Properties.IsRightButtonPressed)
+        {
+            _bypassedMouseReportRightClick = false;
+        }
+
         if (TryForwardMousePress(pointerPoint, e.KeyModifiers, buffer))
         {
+            _bypassedMouseReportRightClick = false;
             e.Handled = true;
             return;
         }
 
-        if (pointerPoint.Properties.IsRightButtonPressed && _options.RightClickPaste)
+        if (pointerPoint.Properties.IsRightButtonPressed)
         {
-            RunObservedAsync(PasteFromClipboardAsync);
+            HandleRightPointerPress();
             e.Handled = true;
             return;
         }
@@ -49,17 +57,17 @@ public sealed partial class TerminalControl
         }
 
         PointerPoint pointerPoint = e.GetCurrentPoint(this);
-        if (TryForwardMouseMove(pointerPoint, e.KeyModifiers, buffer))
-        {
-            e.Handled = true;
-            return;
-        }
-
         if (_selection.IsSelecting)
         {
             TerminalPoint point = HitTestAbsolutePoint(pointerPoint.Position, buffer);
             _selection.UpdateSelection(point);
             InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
+        if (TryForwardMouseMove(pointerPoint, e.KeyModifiers, buffer))
+        {
             e.Handled = true;
         }
     }
@@ -74,6 +82,24 @@ public sealed partial class TerminalControl
         }
 
         PointerPoint pointerPoint = e.GetCurrentPoint(this);
+        if (_selection.IsSelecting)
+        {
+            CompleteActiveSelection(e.Pointer);
+            e.Handled = true;
+            return;
+        }
+
+        bool isRightRelease =
+            pointerPoint.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonReleased ||
+            e.InitialPressMouseButton == MouseButton.Right;
+
+        if (isRightRelease && _bypassedMouseReportRightClick)
+        {
+            _bypassedMouseReportRightClick = false;
+            e.Handled = true;
+            return;
+        }
+
         if (TryForwardMouseRelease(pointerPoint, e.KeyModifiers, buffer))
         {
             e.Handled = true;
@@ -85,16 +111,24 @@ public sealed partial class TerminalControl
             e.Pointer.Capture(null);
         }
 
-        if (_selection.IsSelecting)
+        if (isRightRelease)
         {
-            _selection.EndSelection();
-            InvalidateVisual();
-            if (_options.CopyOnSelect && _selection.HasSelection)
-            {
-                RunObservedAsync(CopySelectionAsync);
-            }
-
             e.Handled = true;
+        }
+    }
+
+    private void CompleteActiveSelection(IPointer pointer)
+    {
+        if (pointer.Captured == this)
+        {
+            pointer.Capture(null);
+        }
+
+        _selection.EndSelection();
+        InvalidateVisual();
+        if (_options.CopyOnSelect && _selection.HasSelection)
+        {
+            RunObservedAsync(CopySelectionAsync);
         }
     }
 
@@ -122,6 +156,21 @@ public sealed partial class TerminalControl
         {
             ScrollByLines(lines);
             e.Handled = true;
+        }
+    }
+
+    private void HandleRightPointerPress()
+    {
+        _bypassedMouseReportRightClick = true;
+        if (HasActiveSelection())
+        {
+            RunObservedAsync(CopyAndClearSelectionAsync);
+            return;
+        }
+
+        if (_options.RightClickPaste)
+        {
+            RunObservedAsync(PasteFromClipboardAsync);
         }
     }
 

@@ -1,10 +1,10 @@
 # OmniXterm Delivery State
 
 - **Project:** OmniXterm (Windows 10 build 19041+ / Windows 11 x64)
-- **Current Milestone:** M1 (M0 completed)
+- **Current Milestone:** M2 (M1 completed)
 - **Active Task:** none
-- **Last Completed Task:** M1-05b
-- **Last Green Main Commit:** `b098fb6` (+ M1-05b PR merge)
+- **Last Completed Task:** M1-06
+- **Last Green Main Commit:** `86c9f03` (+ M1-06 PR merge)
 - **Known Risks / Blockers:** none
 
 ## Completed Task Log
@@ -18,3 +18,4 @@
 - **M1-04** (`feat/m1-04-windows-conpty`): Implemented Windows 10/11 ConPTY backend (`OmniXterm.Protocols.Local`) using official `Microsoft.Windows.Console.ConPTY` (`conpty.dll` + `OpenConsole.exe` with System32 `kernel32.dll` fallback), `SafeHandle` & Job Object process-tree cleanup, and `WindowsLocalShellDetector` for `pwsh`, `powershell.exe`, `cmd.exe`, Git Bash, and WSL2 distributions (`wsl.exe --list --verbose`). Verified with live echo, resize, Ctrl+C, quoting, and Win32 handle-audit tests (0 leaked Win32 handles).
 - **M1-05a** (`feat/m1-05a-terminal-control-skia`): Built GPU-accelerated Avalonia Skia `TerminalControl` with pixel-snapped HiDPI rendering (100/125/150/200%), font ligatures, TrueColor palette, mouse selection, copy-on-select, smart Ctrl+C, right-click paste, `MultiLinePasteDialog` with fixed-point 7-bit/C1 bracketed paste sanitization, `TerminalKeyEncoder` (including F3 pass-through), and `TerminalSearchBar`. Verified with Avalonia Headless UI tests in `tests/OmniXterm.UiTests` (`M1-05` split via Circuit Breaker; `M1-05b` queued next).
 - **M1-05b** (`feat/m1-05b-terminal-host-mainwindow`): Wired `TerminalSessionController` and `TerminalHostView` with live ConPTY session lifecycle, Ctrl+Shift+F/F3/Shift+F3 search bar navigation, scrollback bar, and UI-thread detach before async buffer/PTY disposal. Hardened `MainWindow.OnClosing` with re-entrancy-safe async PTY teardown and verified with Avalonia Headless UI regression tests in `tests/OmniXterm.UiTests`.
+- **M1-06** (`feat/m1-06-tabs-splits-tearoff-zen`): Completed Milestone M1 with pure-Core `SplitLayoutTreeService` + `SplitLayoutSpatialNavigator` (recursive H/V splits, 1/2/4/6/9 presets, NaN-safe clamping, 2D directional focus) and Avalonia `WorkspaceHostView`, `SplitPaneContainer`, and `WorkspaceWindowCoordinator` (pointer-captured tab drag tear-off, dock-in with rollback guards, exception-aggregating disposal, and Focus/Zen mode). Verified with unit and Avalonia Headless UI regression tests.

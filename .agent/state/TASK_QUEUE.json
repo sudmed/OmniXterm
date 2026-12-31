@@ -103,8 +103,8 @@
         "Auto-detects pwsh, powershell.exe, cmd.exe, Git Bash and installed WSL distributions via wsl.exe --list --verbose",
         "Integration test executes echo, resize and Ctrl+C cleanly with 0 leaked Win32 handles"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 2
     },
     {
       "id": "M1-05",

@@ -115,19 +115,32 @@ public static class BuiltInHighlightRules
     {
         const string h = "[0-9a-fA-F]{1,4}";
         const string cidr = @"(?:/(?:12[0-8]|1[01]\d|[1-9]?\d))?";
+        const string wordTail = cidr + @"\b";
+        const string colonTail = @"(?:/(?:12[0-8]|1[01]\d|[1-9]?\d)\b|\B)";
+
+        // Prefix-factored with \b/\B boundaries (no lookarounds) so RegexOptions.NonBacktracking
+        // compiles this rule into a linear-time automaton with zero DynamicMethod JIT overhead.
         return
-            @"(?<![0-9a-zA-Z_:])(?:" +
-            $@"(?:{h}:){{7}}{h}|" +
-            $@"(?:{h}:){{6}}:{h}|" +
-            $@"(?:{h}:){{5}}(?::{h}){{1,2}}|" +
-            $@"(?:{h}:){{4}}(?::{h}){{1,3}}|" +
-            $@"(?:{h}:){{3}}(?::{h}){{1,4}}|" +
-            $@"(?:{h}:){{2}}(?::{h}){{1,5}}|" +
-            $@"{h}:(?::{h}){{1,6}}|" +
-            $@":(?::{h}){{1,7}}|" +
-            $@"(?:{h}:){{1,7}}:|" +
-            @"::" +
-            $@"){cidr}(?![0-9a-zA-Z_:])";
+            $@"\b{h}:(?:" +
+            $@"{h}:(?:" +
+            $@"{h}:(?:" +
+            $@"{h}:(?:" +
+            $@"{h}:(?:" +
+            $@"{h}:(?:" +
+            $@"{h}:(?:{h}{wordTail}|:{colonTail})|" +
+            $@":{h}{wordTail}|" +
+            $@":{colonTail})|" +
+            $@"(?::{h}){{1,2}}{wordTail}|" +
+            $@":{colonTail})|" +
+            $@"(?::{h}){{1,3}}{wordTail}|" +
+            $@":{colonTail})|" +
+            $@"(?::{h}){{1,4}}{wordTail}|" +
+            $@":{colonTail})|" +
+            $@"(?::{h}){{1,5}}{wordTail}|" +
+            $@":{colonTail})|" +
+            $@"(?::{h}){{1,6}}{wordTail}|" +
+            $@":{colonTail})|" +
+            $@"\B:(?:(?::{h}){{1,7}}{wordTail}|:{colonTail})";
     }
 
     private static void AddUuidRules(List<HighlightRule> rules)

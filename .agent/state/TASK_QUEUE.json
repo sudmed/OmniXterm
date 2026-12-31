@@ -107,15 +107,29 @@
       "retries": 2
     },
     {
-      "id": "M1-05",
+      "id": "M1-05a",
       "milestone": "M1",
-      "title": "Build GPU-accelerated Avalonia Skia terminal control with HiDPI & safe multi-line paste",
+      "title": "Build GPU-accelerated Avalonia Skia TerminalControl, key encoder, search bar & safe multi-line paste",
       "spec_files": ["docs/spec/FR-02.md", "docs/adr/ADR-001.md"],
       "context_files": ["src/OmniXterm.Terminal.Core/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Renders crisp text on Windows 10 at 100%, 125%, 150% and 200% DPI with font ligatures and TrueColor",
-        "Supports mouse selection, copy-on-select option, right-click paste option and confirmation dialog for multi-line paste",
-        "Headless UI tests verify keyboard input routing, selection and search bar navigation (F3/Shift+F3)"
+        "Skia TerminalControl renders crisp text on Windows 10 at 100%, 125%, 150% and 200% DPI with font ligatures and TrueColor",
+        "Supports mouse selection, copy-on-select, smart Ctrl+C (copy non-empty selection else ETX), right-click paste, MultiLinePasteDialog confirmation and fixed-point bracketed paste sanitization",
+        "Includes TerminalKeyEncoder (with F3 pass-through when search is inactive) and TerminalSearchBar verified by headless UI tests in tests/OmniXterm.UiTests"
+      ],
+      "status": "done",
+      "retries": 1
+    },
+    {
+      "id": "M1-05b",
+      "milestone": "M1",
+      "title": "Wire TerminalSessionController, TerminalHostView search/PTY lifecycle & re-entrancy-safe MainWindow shutdown",
+      "spec_files": ["docs/spec/FR-02.md", "docs/adr/ADR-001.md"],
+      "context_files": ["src/OmniXterm.Terminal.Core/", "src/OmniXterm.Protocols.Local/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "TerminalSessionController and TerminalHostView wire ConPTY sessions, live search bar (Ctrl+Shift+F/F3/Shift+F3), scrollback bar and UI-thread-safe async teardown without leaking PTY handles",
+        "MainWindow.OnClosing enforces re-entrancy-safe async PTY shutdown (if (_isShutdownInProgress) { e.Cancel = true; return; }) until session disposal completes",
+        "Headless UI tests in tests/OmniXterm.UiTests verify search bar navigation (F3/Shift+F3), host session lifecycle and repeated OnClosing re-entrancy during async PTY disposal"
       ],
       "status": "pending",
       "retries": 0

@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OmniXterm.Contracts\OmniXterm.Contracts.csproj" />
     <ProjectReference Include="..\OmniXterm.Core\OmniXterm.Core.csproj" />
+    <ProjectReference Include="..\OmniXterm.Protocols.Local\OmniXterm.Protocols.Local.csproj" />
     <ProjectReference Include="..\OmniXterm.Terminal.Core\OmniXterm.Terminal.Core.csproj" />
   </ItemGroup>
 </Project>

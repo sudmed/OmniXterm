@@ -89,7 +89,7 @@
         "Built-in rules cover LinuxSyslog, NetworkAddresses (IPv4/IPv6/CIDR/MAC without matching HH:MM:SS timestamps), Uuids, HttpStatus, LogLevels and CiscoCli",
         "Custom regex rules enforce strict priority ordering (including under span-buffer truncation) and ReDoS timeout safety"
       ],
-      "status": "pending",
+      "status": "done",
       "retries": 0
     },
     {

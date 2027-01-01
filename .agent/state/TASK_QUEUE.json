@@ -316,8 +316,8 @@
         "Modern crypto by default (legacy ciphers require explicit AllowLegacyCrypto); strict known_hosts TOFU/MITM hard block; password -> single echo-off keyboard-interactive fallback",
         "Network proxy (SOCKS4/5, HTTP CONNECT) routes to first ProxyJump hop with remote DNS; ProxyCommand requires local-trust.json SHA-256 consent; Match exec never executed; zero-replay reconnect halts Macro/MultiExec"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 1
     },
     {
       "id": "M3-02",

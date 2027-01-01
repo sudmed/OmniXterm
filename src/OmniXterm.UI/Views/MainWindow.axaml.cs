@@ -247,6 +247,7 @@ public sealed partial class MainWindow : Window
             WorkspaceHost.HasAttachedSessions ||
             WorkspaceHost.HasActiveSessionLoggers ||
             WorkspaceHost.HasPendingSessionStarts ||
+            HasPendingSshLaunches ||
             (_shellStartTask is not null && !_shellStartTask.IsCompleted) ||
             (_sessionsInitTask is not null && !_sessionsInitTask.IsCompleted);
 
@@ -308,6 +309,7 @@ public sealed partial class MainWindow : Window
                 await _shellStartTask.ConfigureAwait(true);
             }
 
+            await WaitForPendingSshLaunchesAsync().ConfigureAwait(true);
             await WorkspaceHost.DisposeAsync().ConfigureAwait(true);
 
             if (_sessionsInitTask is not null)

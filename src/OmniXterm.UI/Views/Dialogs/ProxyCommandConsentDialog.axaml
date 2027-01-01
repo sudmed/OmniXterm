@@ -1,0 +1,87 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Protocols"
+        x:Class="OmniXterm.UI.Views.Dialogs.ProxyCommandConsentDialog"
+        x:DataType="vm:ProxyCommandConsentViewModel"
+        Classes="desktop-dialog"
+        Title="{Binding DialogTitle}"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="14" Spacing="10">
+    <Border Background="#2D230E"
+            BorderBrush="#D29922"
+            BorderThickness="1"
+            CornerRadius="3"
+            Padding="10,8">
+      <TextBlock Text="{Binding WarningText}"
+                 FontSize="11"
+                 Foreground="#F2CC60"
+                 TextWrapping="Wrap" />
+    </Border>
+
+    <Border Background="#161B22"
+            BorderBrush="#30363D"
+            BorderThickness="1"
+            CornerRadius="3"
+            Padding="10,8">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="90,*" ColumnSpacing="8">
+          <TextBlock Grid.Column="0" Text="Target Host:" FontSize="11" Foreground="#8B949E" />
+          <TextBlock x:Name="ProxyCommandHostText"
+                     AutomationProperties.AutomationId="ProxyCommandHostText"
+                     Grid.Column="1"
+                     Text="{Binding HostLabel}"
+                     FontSize="11"
+                     FontWeight="SemiBold"
+                     Foreground="#E6EDF3" />
+        </Grid>
+
+        <StackPanel Spacing="2">
+          <TextBlock Text="ProxyCommand Template:" FontSize="11" Foreground="#8B949E" />
+          <SelectableTextBlock x:Name="ProxyCommandTemplateText"
+                               AutomationProperties.AutomationId="ProxyCommandTemplateText"
+                               Text="{Binding CommandTemplate}"
+                               FontSize="11"
+                               FontFamily="Cascadia Code, Consolas, monospace"
+                               Foreground="#E6EDF3"
+                               TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="2">
+          <TextBlock Text="SHA-256 Trust Digest:" FontSize="11" Foreground="#8B949E" />
+          <SelectableTextBlock x:Name="ProxyCommandSha256Text"
+                               AutomationProperties.AutomationId="ProxyCommandSha256Text"
+                               Text="{Binding Sha256Hash}"
+                               FontSize="11"
+                               FontFamily="Cascadia Code, Consolas, monospace"
+                               Foreground="#79C0FF"
+                               TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Height="1" Background="#30363D" Margin="0,2,0,0" />
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button x:Name="DenyProxyCommandButton"
+              AutomationProperties.AutomationId="DenyProxyCommandButton"
+              Content="Deny"
+              IsCancel="True"
+              MinWidth="84"
+              Click="OnDenyClick" />
+      <Button x:Name="TrustProxyCommandButton"
+              AutomationProperties.AutomationId="TrustProxyCommandButton"
+              Classes="primary"
+              Content="Trust &amp; Execute"
+              IsDefault="True"
+              MinWidth="120"
+              Click="OnTrustClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

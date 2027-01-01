@@ -259,8 +259,8 @@
         "Imports MXT Sessions (*.mxtsessions), PuTTY .reg (UTF-16LE BOM Version 5.00, strict UTF-8, and CP1251 REGEDIT4 with byte-level %XX Cyrillic decoding via CodePagesEncodingProvider), .rdp, Ansible INI/YAML, and CSV/JSON",
         "Strips plaintext passwords and startup autocommands by default into ImportResult.Warnings, verified against all clean-room fixtures in tests/fixtures/import/"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 2
     },
     {
       "id": "M2-05a",

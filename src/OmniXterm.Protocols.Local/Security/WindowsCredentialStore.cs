@@ -5,7 +5,7 @@ using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using OmniXterm.Contracts.Security;
 
-namespace OmniXterm.Core.Security;
+namespace OmniXterm.Protocols.Local.Security;
 
 public sealed class WindowsCredentialStore : IWindowsCredentialStore
 {
@@ -212,6 +212,7 @@ public sealed class WindowsCredentialStore : IWindowsCredentialStore
         }
 
         [DllImport("advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool CredReadW(
             string target,
@@ -220,14 +221,17 @@ public sealed class WindowsCredentialStore : IWindowsCredentialStore
             out SafeCredentialHandle credential);
 
         [DllImport("advapi32.dll", EntryPoint = "CredWriteW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool CredWriteW(in CREDENTIAL credential, uint flags);
 
         [DllImport("advapi32.dll", EntryPoint = "CredDeleteW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool CredDeleteW(string target, uint type, uint flags);
 
         [DllImport("advapi32.dll", EntryPoint = "CredEnumerateW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool CredEnumerateW(
             string? filter,

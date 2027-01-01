@@ -26,7 +26,8 @@ internal static class VaultWorkflows
                 passwordBytes, salt, options.Argon2MemoryKiB, options.Argon2Iterations, options.Argon2Parallelism, ct)
                 .ConfigureAwait(false);
 
-            await VaultCryptoOperations.SaveVaultAsync(salt, derivedKey, options, Array.Empty<StoredVaultEntry>(), ct)
+            await VaultCryptoOperations.SaveVaultAsync(
+                salt, derivedKey, options, Array.Empty<StoredVaultEntry>(), rotateBackups: false, ct)
                 .ConfigureAwait(false);
 
             state.ApplyUnlocked(derivedKey, salt, new Dictionary<string, StoredVaultEntry>(StringComparer.Ordinal));
@@ -86,7 +87,7 @@ internal static class VaultWorkflows
         VaultOptions options,
         VaultState state,
         VaultQuickUnlockStore quickUnlockStore,
-        IPlatformUnlockProvider platformUnlockProvider,
+        IPlatformUnlockProvider? platformUnlockProvider,
         CancellationToken ct)
     {
         if (!quickUnlockStore.TryReadBlob(out var requireVerification, out var quickHeader, out var wrappedKey))
@@ -136,39 +137,26 @@ internal static class VaultWorkflows
         VaultOptions options,
         VaultState state,
         VaultQuickUnlockStore quickUnlockStore,
-        IDataProtector dataProtector,
+        IDataProtector? dataProtector,
         ReadOnlyMemory<char> currentPassword,
         ReadOnlyMemory<char> newPassword,
         CancellationToken ct)
     {
         var currentBytes = VaultCryptoOperations.EncodePassword(currentPassword.Span);
         var newBytes = VaultCryptoOperations.EncodePassword(newPassword.Span);
-        byte[]? oldKey = null;
         byte[]? newKey = null;
         Dictionary<string, StoredVaultEntry>? loaded = null;
         var ownershipTransferred = false;
         try
         {
-            var envelope = await File.ReadAllBytesAsync(options.VaultFilePath, ct).ConfigureAwait(false);
-            var header = VaultEnvelope.ParseAndVerifyIntegrity(envelope);
-            oldKey = await VaultCryptoOperations.DeriveKeyAsync(
-                currentBytes, header.Salt, header.MemoryKiB, header.Iterations, header.Parallelism, ct)
-                .ConfigureAwait(false);
-
-            loaded = VaultCryptoOperations.TryDecryptAndDeserialize(envelope, oldKey)
-                ?? throw new CryptographicException("Current master password is incorrect.");
-
+            loaded = await DecryptExistingEntriesAsync(options, currentBytes, ct).ConfigureAwait(false);
             var newSalt = RandomNumberGenerator.GetBytes(VaultEnvelope.SaltSize);
             newKey = await VaultCryptoOperations.DeriveKeyAsync(
                 newBytes, newSalt, options.Argon2MemoryKiB, options.Argon2Iterations, options.Argon2Parallelism, ct)
                 .ConfigureAwait(false);
 
-            await VaultCryptoOperations.SaveVaultAsync(newSalt, newKey, options, loaded.Values, ct).ConfigureAwait(false);
-            if (quickUnlockStore.Exists && dataProtector.IsSupported)
-            {
-                var requireVerification = quickUnlockStore.TryReadBlob(out var req, out _, out _) && req;
-                await quickUnlockStore.SaveAsync(newKey, newSalt, requireVerification, ct).ConfigureAwait(false);
-            }
+            await CommitRotatedVaultAsync(options, quickUnlockStore, dataProtector, newSalt, newKey, loaded.Values, ct)
+                .ConfigureAwait(false);
 
             var wasLocked = !state.IsUnlocked;
             state.ApplyUnlocked(newKey, newSalt, loaded);
@@ -180,7 +168,6 @@ internal static class VaultWorkflows
         {
             CryptographicOperations.ZeroMemory(currentBytes);
             CryptographicOperations.ZeroMemory(newBytes);
-            ZeroIfAllocated(oldKey);
             ZeroIfAllocated(newKey);
             if (!ownershipTransferred)
             {
@@ -189,11 +176,54 @@ internal static class VaultWorkflows
         }
     }
 
-    private static async Task<bool> VerifyPlatformUserAsync(
-        IPlatformUnlockProvider platformUnlockProvider,
+    private static async Task<Dictionary<string, StoredVaultEntry>> DecryptExistingEntriesAsync(
+        VaultOptions options,
+        byte[] currentPasswordBytes,
         CancellationToken ct)
     {
-        if (!await platformUnlockProvider.IsAvailableAsync(ct).ConfigureAwait(false))
+        byte[]? oldKey = null;
+        try
+        {
+            var envelope = await File.ReadAllBytesAsync(options.VaultFilePath, ct).ConfigureAwait(false);
+            var header = VaultEnvelope.ParseAndVerifyIntegrity(envelope);
+            oldKey = await VaultCryptoOperations.DeriveKeyAsync(
+                currentPasswordBytes, header.Salt, header.MemoryKiB, header.Iterations, header.Parallelism, ct)
+                .ConfigureAwait(false);
+
+            return VaultCryptoOperations.TryDecryptAndDeserialize(envelope, oldKey)
+                ?? throw new CryptographicException("Current master password is incorrect.");
+        }
+        finally
+        {
+            ZeroIfAllocated(oldKey);
+        }
+    }
+
+    private static async Task CommitRotatedVaultAsync(
+        VaultOptions options,
+        VaultQuickUnlockStore quickUnlockStore,
+        IDataProtector? dataProtector,
+        byte[] newSalt,
+        byte[] newKey,
+        IEnumerable<StoredVaultEntry> entries,
+        CancellationToken ct)
+    {
+        await VaultCryptoOperations.SaveVaultAsync(
+            newSalt, newKey, options, entries, rotateBackups: false, ct).ConfigureAwait(false);
+        VaultFileBackupStorage.PurgeAllBackups(options.VaultFilePath);
+
+        if (quickUnlockStore.Exists && dataProtector is { IsSupported: true })
+        {
+            var requireVerification = quickUnlockStore.TryReadBlob(out var req, out _, out _) && req;
+            await quickUnlockStore.SaveAsync(newKey, newSalt, requireVerification, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<bool> VerifyPlatformUserAsync(
+        IPlatformUnlockProvider? platformUnlockProvider,
+        CancellationToken ct)
+    {
+        if (platformUnlockProvider is null || !await platformUnlockProvider.IsAvailableAsync(ct).ConfigureAwait(false))
         {
             return false;
         }

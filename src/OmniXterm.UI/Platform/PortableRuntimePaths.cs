@@ -25,6 +25,23 @@ public sealed record PortableRuntimePaths(
         return new PortableRuntimePaths(isPortable, resolvedBaseDir, dataDirectory);
     }
 
+    public string ScrollbackDirectory
+    {
+        get
+        {
+            if (IsPortableMode)
+            {
+                return Path.Combine(DataDirectory, "scrollback");
+            }
+
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string baseRoot = string.IsNullOrWhiteSpace(localAppData)
+                ? Path.GetTempPath()
+                : localAppData;
+            return Path.Combine(baseRoot, "OmniXterm", "scrollback");
+        }
+    }
+
     public void EnsureDataDirectoryCreated()
     {
         Directory.CreateDirectory(DataDirectory);

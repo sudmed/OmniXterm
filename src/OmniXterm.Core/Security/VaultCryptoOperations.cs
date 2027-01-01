@@ -47,6 +47,7 @@ internal static class VaultCryptoOperations
         byte[] key,
         VaultOptions options,
         IEnumerable<StoredVaultEntry> entries,
+        bool rotateBackups,
         CancellationToken ct)
     {
         var snapshot = entries.ToArray();
@@ -62,7 +63,7 @@ internal static class VaultCryptoOperations
                 salt,
                 key,
                 buffer.WrittenSpan);
-            VaultQuickUnlockStore.WriteAtomically(options.VaultFilePath, envelope);
+            VaultFileBackupStorage.WriteAtomically(options.VaultFilePath, envelope, rotateBackups);
         }, ct);
     }
 

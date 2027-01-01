@@ -6,10 +6,9 @@ namespace OmniXterm.Core.Security;
 public sealed class VaultService : IVaultService
 {
     private readonly VaultOptions _options;
-    private readonly IDataProtector _dataProtector;
-    private readonly IPlatformUnlockProvider _platformUnlockProvider;
-    private readonly ISystemLockMonitor _systemLockMonitor;
-    private readonly bool _ownsSystemLockMonitor;
+    private readonly IDataProtector? _dataProtector;
+    private readonly IPlatformUnlockProvider? _platformUnlockProvider;
+    private readonly ISystemLockMonitor? _systemLockMonitor;
     private readonly ITimer _idleTimer;
     private readonly VaultQuickUnlockStore _quickUnlockStore;
     private readonly VaultState _state = new();
@@ -30,14 +29,16 @@ public sealed class VaultService : IVaultService
         }
 
         _options = options;
-        _dataProtector = dataProtector ?? new WindowsDataProtector();
-        _platformUnlockProvider = platformUnlockProvider ?? new WindowsHelloUnlockProvider();
-        _ownsSystemLockMonitor = systemLockMonitor is null;
-        _systemLockMonitor = systemLockMonitor ?? new WindowsSystemLockMonitor();
+        _dataProtector = dataProtector;
+        _platformUnlockProvider = platformUnlockProvider;
+        _systemLockMonitor = systemLockMonitor;
         _quickUnlockStore = new VaultQuickUnlockStore(options, _dataProtector);
         _idleTimer = (timeProvider ?? TimeProvider.System)
             .CreateTimer(OnIdleTimerElapsed, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        _systemLockMonitor.SystemLocked += OnSystemLocked;
+        if (_systemLockMonitor is not null)
+        {
+            _systemLockMonitor.SystemLocked += OnSystemLocked;
+        }
     }
 
     public string Scheme => CredentialSchemes.Vault;
@@ -89,7 +90,7 @@ public sealed class VaultService : IVaultService
     public async Task<bool> TryQuickUnlockAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
-        if (!_dataProtector.IsSupported || !Exists || !_quickUnlockStore.Exists)
+        if (_dataProtector is null || !_dataProtector.IsSupported || !Exists || !_quickUnlockStore.Exists)
             return false;
 
         var unlocked = await RunLockedAsync(async () =>
@@ -109,10 +110,11 @@ public sealed class VaultService : IVaultService
     public async Task EnableQuickUnlockAsync(bool requireUserVerification = false, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
-        if (!_dataProtector.IsSupported)
+        if (_dataProtector is null || !_dataProtector.IsSupported)
             throw new PlatformNotSupportedException("Quick unlock is not supported on this platform.");
 
-        if (requireUserVerification && !await _platformUnlockProvider.IsAvailableAsync(ct).ConfigureAwait(false))
+        if (requireUserVerification &&
+            (_platformUnlockProvider is null || !await _platformUnlockProvider.IsAvailableAsync(ct).ConfigureAwait(false)))
             throw new InvalidOperationException("Platform user verification is not available.");
 
         await RunUnlockedAsync(async () =>
@@ -189,7 +191,7 @@ public sealed class VaultService : IVaultService
                 _state.SetEntry(id, name, kind, username, copy);
                 copy = null;
                 await VaultCryptoOperations.SaveVaultAsync(
-                    _state.CurrentSalt, _state.MasterKey, _options, _state.Entries, ct).ConfigureAwait(false);
+                    _state.CurrentSalt, _state.MasterKey, _options, _state.Entries, rotateBackups: true, ct).ConfigureAwait(false);
                 return 0;
             }, ct).ConfigureAwait(false);
         }
@@ -212,7 +214,7 @@ public sealed class VaultService : IVaultService
             if (_state.DeleteEntry(id))
             {
                 await VaultCryptoOperations.SaveVaultAsync(
-                    _state.CurrentSalt, _state.MasterKey, _options, _state.Entries, ct).ConfigureAwait(false);
+                    _state.CurrentSalt, _state.MasterKey, _options, _state.Entries, rotateBackups: true, ct).ConfigureAwait(false);
             }
 
             return 0;
@@ -269,7 +271,10 @@ public sealed class VaultService : IVaultService
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        _systemLockMonitor.SystemLocked -= OnSystemLocked;
+        if (_systemLockMonitor is not null)
+        {
+            _systemLockMonitor.SystemLocked -= OnSystemLocked;
+        }
         bool changed;
         _gate.Wait();
         try
@@ -284,8 +289,6 @@ public sealed class VaultService : IVaultService
         }
 
         _gate.Dispose();
-        if (_ownsSystemLockMonitor)
-            _systemLockMonitor.Dispose();
 
         if (changed)
             LockStateChanged?.Invoke(false);

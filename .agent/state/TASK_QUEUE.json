@@ -245,8 +245,8 @@
         "Upgrades disk scrollback (*.oxsb) to Brotli (CompressionLevel.Fastest) + ephemeral RAM-only AES-256-GCM block encryption with current-user-only NTFS ACL and startup orphan cleanup",
         "MANDATORY ORCHESTRATOR STOP CHECKPOINT immediately after M2-R3 merge"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 1
     },
     {
       "id": "M2-04",

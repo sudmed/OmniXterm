@@ -1,6 +1,6 @@
 using OmniXterm.Contracts.Security;
 
-namespace OmniXterm.Core.Security;
+namespace OmniXterm.Protocols.Local.Security;
 
 public sealed class WindowsCredentialSecretProvider : ISecretProvider
 {

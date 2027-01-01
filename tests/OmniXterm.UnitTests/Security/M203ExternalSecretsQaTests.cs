@@ -8,6 +8,7 @@ using OmniXterm.Contracts.Security;
 using OmniXterm.Contracts.Sessions;
 using OmniXterm.Core.Security;
 using OmniXterm.Core.Sessions;
+using OmniXterm.Protocols.Local.Security;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;

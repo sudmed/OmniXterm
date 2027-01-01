@@ -1,12 +1,13 @@
 using System.Buffers;
 using System.Security.Cryptography;
+using OmniXterm.Contracts.Security;
 
 namespace OmniXterm.Terminal.Core.Scrollback;
 
 internal readonly record struct SpillBlockDescriptor(
     long BlockId,
     long FileOffset,
-    int CompressedLength,
+    int EncryptedLength,
     int RawLineCount,
     int TrimmedStart,
     long GlobalStartLine)
@@ -19,32 +20,44 @@ internal readonly record struct SpillBlockDescriptor(
 internal sealed class DiskSpillStorage : IDisposable
 {
     private readonly string _directory;
+    private readonly IUserOnlyPathAclProtector? _aclProtector;
+    private readonly ScrollbackBlockCipher _cipher = new();
     private FileStream? _stream;
     private string? _filePath;
 
-    public DiskSpillStorage(string? spillDirectory)
+    public DiskSpillStorage(string? spillDirectory, IUserOnlyPathAclProtector? aclProtector = null)
     {
         _directory = ResolveAndValidateDirectory(spillDirectory);
+        _aclProtector = aclProtector;
     }
 
     public string? FilePath => _filePath;
 
     public bool IsOpen => _stream is not null;
 
-    public (long Offset, int CompressedLength) WriteBlock(ReadOnlySpan<ScrollbackLine> lines)
+    public bool IsKeyWiped => _cipher.IsKeyWiped;
+
+    public (long Offset, int EncryptedLength) WriteBlock(long blockId, ReadOnlySpan<ScrollbackLine> lines)
     {
         EnsureStreamOpen();
         byte[] compressed = ScrollbackBlockSerializer.CompressBlock(lines);
+        byte[]? encrypted = null;
         try
         {
+            encrypted = _cipher.EncryptBlock(blockId, lines.Length, compressed);
             long offset = _stream!.Length;
             _stream.Seek(offset, SeekOrigin.Begin);
-            _stream.Write(compressed, 0, compressed.Length);
-            return (offset, compressed.Length);
+            _stream.Write(encrypted, 0, encrypted.Length);
+            _stream.Flush();
+            return (offset, encrypted.Length);
         }
         finally
         {
             CryptographicOperations.ZeroMemory(compressed);
+            if (encrypted is not null)
+            {
+                CryptographicOperations.ZeroMemory(encrypted);
+            }
         }
     }
 
@@ -55,15 +68,25 @@ internal sealed class DiskSpillStorage : IDisposable
             throw new InvalidOperationException("Spill file stream is not open.");
         }
 
-        byte[] rented = ArrayPool<byte>.Shared.Rent(descriptor.CompressedLength);
+        byte[] rented = ArrayPool<byte>.Shared.Rent(descriptor.EncryptedLength);
+        byte[]? compressedPlaintext = null;
         try
         {
-            ReadExact(_stream, descriptor.FileOffset, rented, descriptor.CompressedLength);
-            return ScrollbackBlockSerializer.DecompressBlock(rented, descriptor.CompressedLength);
+            ReadExact(_stream, descriptor.FileOffset, rented, descriptor.EncryptedLength);
+            compressedPlaintext = _cipher.DecryptBlock(
+                descriptor.BlockId,
+                descriptor.RawLineCount,
+                rented.AsSpan(0, descriptor.EncryptedLength));
+            return ScrollbackBlockSerializer.DecompressBlock(compressedPlaintext, compressedPlaintext.Length);
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(rented.AsSpan(0, descriptor.CompressedLength));
+            if (compressedPlaintext is not null)
+            {
+                CryptographicOperations.ZeroMemory(compressedPlaintext);
+            }
+
+            CryptographicOperations.ZeroMemory(rented.AsSpan(0, descriptor.EncryptedLength));
             ArrayPool<byte>.Shared.Return(rented);
         }
     }
@@ -81,14 +104,15 @@ internal sealed class DiskSpillStorage : IDisposable
             SpillBlockDescriptor block = blocks[i];
             if (block.FileOffset != writeOffset)
             {
-                RelocateBlock(block.FileOffset, writeOffset, block.CompressedLength);
+                RelocateBlock(block.FileOffset, writeOffset, block.EncryptedLength);
                 blocks[i] = block with { FileOffset = writeOffset };
             }
 
-            writeOffset += block.CompressedLength;
+            writeOffset += block.EncryptedLength;
         }
 
         Truncate(writeOffset);
+        _stream.Flush();
     }
 
     public void Truncate(long length)
@@ -106,6 +130,7 @@ internal sealed class DiskSpillStorage : IDisposable
         _stream?.Dispose();
         _stream = null;
         _filePath = null;
+        _cipher.Dispose();
         return path;
     }
 
@@ -118,7 +143,7 @@ internal sealed class DiskSpillStorage : IDisposable
     {
         if (string.IsNullOrWhiteSpace(spillDirectory))
         {
-            return Path.GetTempPath();
+            return ScrollbackSecurityDefaults.GetDefaultSpillDirectory();
         }
 
         if (!Path.IsPathFullyQualified(spillDirectory))
@@ -191,15 +216,63 @@ internal sealed class DiskSpillStorage : IDisposable
             return;
         }
 
-        Directory.CreateDirectory(_directory);
-        _filePath = Path.Combine(_directory, $"omnixterm-scrollback-{Guid.NewGuid():N}.tmp");
-        _stream = new FileStream(
-            _filePath,
-            FileMode.CreateNew,
-            FileAccess.ReadWrite,
-            FileShare.None,
-            bufferSize: 16_384,
-            FileOptions.RandomAccess | FileOptions.DeleteOnClose);
+        CreateSpillDirectory();
+        string candidatePath = Path.Combine(
+            _directory,
+            $"omnixterm-scrollback-{Guid.NewGuid():N}{ScrollbackOrphanCleaner.SpillFileExtension}");
+
+        FileStream? createdStream = null;
+        try
+        {
+            createdStream = OpenSpillFileStream(candidatePath);
+            ScrollbackSecurityDefaults.ProtectFile(candidatePath, _aclProtector);
+            _filePath = candidatePath;
+            _stream = createdStream;
+            createdStream = null;
+        }
+        finally
+        {
+            if (createdStream is not null)
+            {
+                createdStream.Dispose();
+                _ = TryDeleteFile(candidatePath);
+            }
+        }
+    }
+
+    private void CreateSpillDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(_directory);
+        }
+        else
+        {
+            Directory.CreateDirectory(
+                _directory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        ScrollbackSecurityDefaults.ProtectDirectory(_directory, _aclProtector);
+    }
+
+    private static FileStream OpenSpillFileStream(string path)
+    {
+        var streamOptions = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.ReadWrite,
+            BufferSize = 16_384,
+            Options = FileOptions.RandomAccess | FileOptions.DeleteOnClose,
+        };
+
+        if (!OperatingSystem.IsWindows())
+        {
+            streamOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(path, streamOptions);
     }
 
     private void RelocateBlock(long sourceOffset, long destinationOffset, int length)

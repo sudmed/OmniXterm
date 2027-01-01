@@ -23,7 +23,7 @@ public sealed class SessionsAndSecurityContractsTests
         Assert.Empty(doc.Descendants("PackageReference"));
         Assert.Empty(doc.Descendants("ProjectReference"));
         Assert.Empty(doc.Descendants("Reference"));
-        Assert.Equal("net9.0", doc.Descendants("TargetFramework").SingleOrDefault()?.Value);
+        Assert.Equal("net10.0", doc.Descendants("TargetFramework").SingleOrDefault()?.Value);
 
         Assembly assembly = typeof(IVaultService).Assembly;
         AssemblyName[] refs = assembly.GetReferencedAssemblies();

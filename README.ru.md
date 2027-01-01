@@ -1,10 +1,10 @@
 # OmniXterm
 
-> [English version](README.md)
+> [English version](README.md) | [Лицензия: Apache-2.0](LICENSE)
 
 **OmniXterm** — быстрый нативный комбайн для управления удаленными сессиями, GPU-терминал и набор сетевых/DevOps-утилит для **Windows 10 (сборка 19041+) и Windows 11 (x64)** без телеметрии.
 
-Написан на **.NET 9**, **Avalonia UI 11 (Skia GPU)** и нативных Windows API — без Chromium/WebView2 и лишнего расхода памяти.
+Написан на **.NET 10 LTS**, **Avalonia UI 11 (Skia GPU)** и нативных Windows API — без Chromium/WebView2 и лишнего расхода памяти.
 
 > **Статус:** Активная разработка (дорожная карта `M0`–`M7` — в `.agent/state/TASK_QUEUE.json`).
 
@@ -27,7 +27,7 @@
 
 ### Сессии, автоматизация и туннели
 - **Безлимитное дерево сессий:** Вложенные папки с наследованием настроек, теги, цветовые метки, избранное, история и мгновенный нечеткий поиск (10 000+ сессий).
-- **Живая синхронизация и импорт:** Автообновляемый парсер `~/.ssh/config` (`Include`, `Match`, `ProxyJump`) и импорт из PuTTY, `.rdp`, Ansible INI/YAML, CSV/JSON и сторонних файлов сессий.
+- **Живая синхронизация и импорт:** Автообновляемый парсер `~/.ssh/config` (`Include`, `Match`, `ProxyJump`) и импорт из PuTTY, `.rdp`, Ansible INI/YAML, CSV/JSON и MXT Sessions (`*.mxtsessions`).
 - **Менеджер SSH-туннелей:** Local (`-L`), Remote (`-R`) и Dynamic SOCKS5 (`-D`), цепочки jump-хостов, профили групп, автозапуск, переподключение с backoff и live-метрики трафика и задержки.
 - **Multi-Execution:** Зеркалирование ввода и панель отложенной отправки команд (Command Staging Bar) по выбранным панелям или тегам, красная рамка-предупреждение при наличии `prod`/`critical` хостов и подтверждение опасных команд (`rm -rf`, `mkfs`, `dd`, `reboot`, `DROP TABLE` и др.).
 - **YAML-макросы и рекордер:** Читаемый YAML DSL (`expect`, `send`, `send_line`, `send_key`, `wait_ms`, `prompt_var`, `send_secret` из Vault), запись действий из терминала, привязка к `OnConnect` и горячим клавишам.
@@ -50,7 +50,8 @@
 
 ## Архитектура и требования
 - **ОС:** Windows 10 (сборка 19041 / 2004+) или Windows 11 x64
-- **SDK:** .NET 9 SDK (`net9.0-windows10.0.19041.0`)
+- **SDK:** .NET 10 LTS SDK (`net10.0-windows10.0.19041.0` / `net10.0`)
+- **Лицензия:** [Apache-2.0](LICENSE)
 - **Структура:** Модульная Clean Architecture (`Contracts` -> `Core` / `Terminal.Core` -> `Protocols.*` / `Servers` / `Tools` -> `UI` / `Customizer`) с контролем границ через `NetArchTest` и 5-уровневым тестированием (Unit, Headless Avalonia UI, Docker-стенд протоколов, Anti-Stub Gate, FlaUI E2E).
 
 ```powershell

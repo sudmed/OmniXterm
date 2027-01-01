@@ -198,7 +198,7 @@ public sealed class PortableModeBehaviorTests
             ? "Release"
             : "Debug";
 
-        return Path.Combine(repoRoot, "src", "OmniXterm.UI", "bin", configuration, "net9.0-windows10.0.19041.0");
+        return Path.Combine(repoRoot, "src", "OmniXterm.UI", "bin", configuration, "net10.0-windows10.0.19041.0");
     }
 
     private static HashSet<string> SnapshotSystemCrashDumps()

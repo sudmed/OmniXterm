@@ -31,3 +31,10 @@ Dockerfile text eol=lf
 *.zip binary
 *.exe binary
 *.dll binary
+
+# Preserve exact encoding bytes (UTF-16LE BOM, CP1251) and binary containers
+tests/fixtures/import/** binary
+*.reg binary
+*.mxtsessions binary
+*.kdbx binary
+*.oxv binary

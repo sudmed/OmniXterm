@@ -30,6 +30,7 @@ dotnet publish (Join-Path $repoRoot "src/OmniXterm.UI/OmniXterm.UI.csproj") `
     --runtime win-x64 `
     --self-contained true `
     -p:PublishReadyToRun=true `
+    -p:RestoreLockedMode=true `
     -p:Version=$normalizedVersion `
     -p:TreatWarningsAsErrors=true `
     --output $publishDir `
@@ -48,6 +49,7 @@ if (Test-Path -LiteralPath $customizerProj) {
         --runtime win-x64 `
         --self-contained true `
         -p:PublishReadyToRun=true `
+        -p:RestoreLockedMode=true `
         -p:Version=$normalizedVersion `
         -p:TreatWarningsAsErrors=true `
         --output $publishDir `

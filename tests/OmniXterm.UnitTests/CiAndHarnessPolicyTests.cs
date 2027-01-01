@@ -92,7 +92,7 @@ public sealed partial class CiAndHarnessPolicyTests
     }
 
     [Fact]
-    public void CiReleaseWorkflow_Should_Enforce_Required_Quality_Integration_Packaging_And_E2e_Gates()
+    public void CiReleaseWorkflow_Should_Enforce_Governance_Net10_PinnedShas_LockedRestore_And_TrxGates()
     {
         string repoRoot = SolutionPolicyTests.FindRepoRoot();
         string workflowPath = Path.Combine(repoRoot, ".github", "workflows", "ci-release.yml");
@@ -100,46 +100,71 @@ public sealed partial class CiAndHarnessPolicyTests
 
         string yaml = File.ReadAllText(workflowPath);
 
+        Assert.Matches(@"^#\s*GOVERNANCE_EPOCH:\s*\d+", yaml);
         Assert.Contains("push:", yaml, StringComparison.Ordinal);
         Assert.Contains("pull_request:", yaml, StringComparison.Ordinal);
         Assert.Contains("tags: ['v*']", yaml, StringComparison.Ordinal);
+        Assert.Contains("dotnet-version: '10.0.x'", yaml, StringComparison.Ordinal);
 
-        Assert.Contains("quality-and-tests:", yaml, StringComparison.Ordinal);
+        Assert.Contains("name: Pipeline & Governance Guard", yaml, StringComparison.Ordinal);
+        Assert.Contains("name: Quality, Build & Unit Tests (Windows)", yaml, StringComparison.Ordinal);
+        Assert.Contains("name: Docker Protocol Integration Tests (Linux)", yaml, StringComparison.Ordinal);
+        Assert.Contains("name: Package & Portable E2E Smoke (Windows)", yaml, StringComparison.Ordinal);
+        Assert.Contains("name: CI Gate", yaml, StringComparison.Ordinal);
+
+        Assert.Contains("dotnet restore OmniXterm.sln --locked-mode", yaml, StringComparison.Ordinal);
+        Assert.Contains("dotnet restore tests/OmniXterm.IntegrationTests --locked-mode", yaml, StringComparison.Ordinal);
         Assert.Contains("./scripts/anti-stub-check.ps1", yaml, StringComparison.Ordinal);
         Assert.Contains("dotnet format OmniXterm.sln --verify-no-changes --no-restore", yaml, StringComparison.Ordinal);
         Assert.Contains("/p:TreatWarningsAsErrors=true", yaml, StringComparison.Ordinal);
         Assert.Contains("dotnet test tests/OmniXterm.UnitTests", yaml, StringComparison.Ordinal);
-        Assert.Contains("tests/OmniXterm.UiTests", yaml, StringComparison.Ordinal);
-
-        Assert.Contains("integration-protocols:", yaml, StringComparison.Ordinal);
-        Assert.Contains("docker compose -f tests/docker/docker-compose.test.yml up -d --build --wait", yaml, StringComparison.Ordinal);
+        Assert.Contains("dotnet test tests/OmniXterm.UiTests", yaml, StringComparison.Ordinal);
         Assert.Contains("dotnet test tests/OmniXterm.IntegrationTests", yaml, StringComparison.Ordinal);
+        Assert.Contains("dotnet test tests/OmniXterm.E2eTests", yaml, StringComparison.Ordinal);
+        Assert.Contains("docker compose -f tests/docker/docker-compose.test.yml up -d --build --wait", yaml, StringComparison.Ordinal);
         Assert.Contains("--filter \"Category=Docker\"", yaml, StringComparison.Ordinal);
-        Assert.Contains("if: always()", yaml, StringComparison.Ordinal);
         Assert.Contains("docker compose -f tests/docker/docker-compose.test.yml down -v", yaml, StringComparison.Ordinal);
 
-        Assert.Contains("package-and-e2e:", yaml, StringComparison.Ordinal);
-        Assert.Contains("needs: [quality-and-tests, integration-protocols]", yaml, StringComparison.Ordinal);
+        Assert.Contains("unit-tests.trx", yaml, StringComparison.Ordinal);
+        Assert.Contains("ui-tests.trx", yaml, StringComparison.Ordinal);
+        Assert.Contains("integration-tests.trx", yaml, StringComparison.Ordinal);
+        Assert.Contains("e2e-tests.trx", yaml, StringComparison.Ordinal);
+        Assert.Contains("if: always()", yaml, StringComparison.Ordinal);
+
         Assert.Contains("./scripts/build-release.ps1", yaml, StringComparison.Ordinal);
         Assert.Contains("OmniXterm-Portable-win-x64.zip", yaml, StringComparison.Ordinal);
         Assert.Contains("OMNIXTERM_EXE:", yaml, StringComparison.Ordinal);
-        Assert.Contains("dotnet test tests/OmniXterm.E2eTests", yaml, StringComparison.Ordinal);
-        Assert.Contains("actions/upload-artifact@v4", yaml, StringComparison.Ordinal);
 
-        Assert.Contains("release-publish:", yaml, StringComparison.Ordinal);
+        Assert.Matches(@"actions/checkout@[0-9a-f]{40}\b", yaml);
+        Assert.Matches(@"actions/setup-dotnet@[0-9a-f]{40}\b", yaml);
+        Assert.Matches(@"actions/upload-artifact@[0-9a-f]{40}\b", yaml);
+        Assert.Matches(@"actions/download-artifact@[0-9a-f]{40}\b", yaml);
         Assert.Matches(@"softprops/action-gh-release@[0-9a-f]{40}\b", yaml);
+
+        foreach (Match usesMatch in UsesActionRegex().Matches(yaml))
+        {
+            string target = usesMatch.Groups["target"].Value;
+            Assert.Matches(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$", target);
+        }
+
+        string dependabotPath = Path.Combine(repoRoot, ".github", "dependabot.yml");
+        Assert.True(File.Exists(dependabotPath), "Missing .github/dependabot.yml.");
+        string dependabotYaml = File.ReadAllText(dependabotPath);
+        Assert.Contains("github-actions", dependabotYaml, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ReleasePackagingScripts_Should_Enforce_Win10_PortableMarker_And_Sha256Sums()
+    public void ReleasePackaging_And_NfrScripts_Should_Enforce_LockedMode_Win10_JobObject_And_Sha256Sums()
     {
         string repoRoot = SolutionPolicyTests.FindRepoRoot();
         string buildScript = File.ReadAllText(Path.Combine(repoRoot, "scripts", "build-release.ps1"));
         string installerIss = File.ReadAllText(Path.Combine(repoRoot, "scripts", "installer.iss"));
+        string nfrScriptPath = Path.Combine(repoRoot, "scripts", "measure-nfr-baseline.ps1");
 
         Assert.Contains("--runtime win-x64", buildScript, StringComparison.Ordinal);
         Assert.Contains("--self-contained true", buildScript, StringComparison.Ordinal);
         Assert.Contains("PublishReadyToRun=true", buildScript, StringComparison.Ordinal);
+        Assert.Contains("-p:RestoreLockedMode=true", buildScript, StringComparison.Ordinal);
         Assert.Contains("portable.marker", buildScript, StringComparison.Ordinal);
         Assert.Contains("OmniXterm-Portable-win-x64.zip", buildScript, StringComparison.Ordinal);
         Assert.Contains("SHA256SUMS.txt", buildScript, StringComparison.Ordinal);
@@ -148,6 +173,12 @@ public sealed partial class CiAndHarnessPolicyTests
         Assert.Contains("PrivilegesRequired=lowest", installerIss, StringComparison.Ordinal);
         Assert.Contains("Excludes: \"portable.marker\"", installerIss, StringComparison.Ordinal);
         Assert.Contains("OutputBaseFilename=OmniXterm-Setup-win-x64", installerIss, StringComparison.Ordinal);
+
+        Assert.True(File.Exists(nfrScriptPath), "Missing scripts/measure-nfr-baseline.ps1.");
+        string nfrScript = File.ReadAllText(nfrScriptPath);
+        Assert.Contains("JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE", nfrScript, StringComparison.Ordinal);
+        Assert.Contains("CreateJobObjectW", nfrScript, StringComparison.Ordinal);
+        Assert.Contains("AssignProcessToJobObject", nfrScript, StringComparison.Ordinal);
     }
 
     private static Dictionary<string, string> ParseComposeServices(string composeYaml)
@@ -209,4 +240,7 @@ public sealed partial class CiAndHarnessPolicyTests
 
     [GeneratedRegex(@"^  (?<name>[a-zA-Z0-9_-]+):\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex ServiceHeaderRegex();
+
+    [GeneratedRegex(@"^\s*-?\s*uses:\s*(?<target>[^\s#]+)", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    private static partial Regex UsesActionRegex();
 }

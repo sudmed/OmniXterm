@@ -209,15 +209,12 @@ internal static class Kdbx4KeyDerivator
 
             using var aes = Aes.Create();
             aes.KeySize = 256;
-            aes.Mode = CipherMode.ECB;
-            aes.Padding = PaddingMode.None;
             aes.Key = seed;
 
-            using var encryptor = aes.CreateEncryptor();
             for (ulong r = 0; r < rounds; r++)
             {
-                encryptor.TransformBlock(left, 0, 16, left, 0);
-                encryptor.TransformBlock(right, 0, 16, right, 0);
+                aes.EncryptEcb(left, left, PaddingMode.None);
+                aes.EncryptEcb(right, right, PaddingMode.None);
             }
 
             left.CopyTo(work);

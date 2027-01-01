@@ -1,0 +1,8 @@
+REGEDIT4
+
+[HKEY_CURRENT_USER\Software\SimonTatham\PuTTY\Sessions\%D1%E5%F0%E2%E5%F0%2001]
+"Protocol"="ssh"
+"HostName"="192.0.2.20"
+"PortNumber"=dword:00000016
+"UserName"="netops"
+"RemoteCommand"="show running-config"

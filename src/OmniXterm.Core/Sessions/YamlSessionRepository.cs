@@ -7,6 +7,7 @@ namespace OmniXterm.Core.Sessions;
 
 public sealed class YamlSessionRepository : ISessionRepository, IDisposable
 {
+    public const long MaxYamlFileBytes = 32L * 1024 * 1024;
     private const int StreamBufferSize = 65_536;
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -14,28 +15,51 @@ public sealed class YamlSessionRepository : ISessionRepository, IDisposable
     private readonly string? _explicitFilePath;
     private readonly ISessionInheritanceResolver _inheritanceResolver;
     private readonly ISessionSearchService _searchService;
+    private readonly long _maxInputBytes;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
 
     public YamlSessionRepository(
         IAppDataPathResolver pathResolver,
         ISessionInheritanceResolver? inheritanceResolver = null,
         ISessionSearchService? searchService = null)
+        : this(pathResolver, MaxYamlFileBytes, inheritanceResolver, searchService)
     {
-        ArgumentNullException.ThrowIfNull(pathResolver);
-
-        _pathResolver = pathResolver;
-        _inheritanceResolver = inheritanceResolver ?? new SessionInheritanceResolver();
-        _searchService = searchService ?? new SessionSearchService();
     }
 
     public YamlSessionRepository(
         string sessionsFilePath,
         ISessionInheritanceResolver? inheritanceResolver = null,
         ISessionSearchService? searchService = null)
+        : this(sessionsFilePath, MaxYamlFileBytes, inheritanceResolver, searchService)
+    {
+    }
+
+    internal YamlSessionRepository(
+        IAppDataPathResolver pathResolver,
+        long maxInputBytes,
+        ISessionInheritanceResolver? inheritanceResolver = null,
+        ISessionSearchService? searchService = null)
+    {
+        ArgumentNullException.ThrowIfNull(pathResolver);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxInputBytes);
+
+        _pathResolver = pathResolver;
+        _maxInputBytes = maxInputBytes;
+        _inheritanceResolver = inheritanceResolver ?? new SessionInheritanceResolver();
+        _searchService = searchService ?? new SessionSearchService();
+    }
+
+    internal YamlSessionRepository(
+        string sessionsFilePath,
+        long maxInputBytes,
+        ISessionInheritanceResolver? inheritanceResolver = null,
+        ISessionSearchService? searchService = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionsFilePath);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxInputBytes);
 
         _explicitFilePath = Path.GetFullPath(sessionsFilePath);
+        _maxInputBytes = maxInputBytes;
         _inheritanceResolver = inheritanceResolver ?? new SessionInheritanceResolver();
         _searchService = searchService ?? new SessionSearchService();
     }
@@ -141,9 +165,15 @@ public sealed class YamlSessionRepository : ISessionRepository, IDisposable
     {
         ct.ThrowIfCancellationRequested();
         string filePath = ResolveSessionsFilePath();
-        if (!File.Exists(filePath))
+        var fileInfo = new FileInfo(filePath);
+        if (!fileInfo.Exists)
         {
             return SessionTreeSnapshot.Empty;
+        }
+
+        if (fileInfo.Length > _maxInputBytes)
+        {
+            throw BoundedReadStream.CreateLimitExceededException(_maxInputBytes);
         }
 
         using var stream = new FileStream(
@@ -153,8 +183,7 @@ public sealed class YamlSessionRepository : ISessionRepository, IDisposable
             FileShare.Read,
             StreamBufferSize,
             FileOptions.SequentialScan);
-        using var reader = new StreamReader(stream, Utf8NoBom, detectEncodingFromByteOrderMarks: true, StreamBufferSize);
-        return SessionYamlReader.Read(reader);
+        return SessionYamlReader.Read(stream, _maxInputBytes);
     }
 
     private void SaveCore(SessionTreeSnapshot snapshot, CancellationToken ct)

@@ -229,8 +229,8 @@
         "Disables YAML anchors and aliases (rejecting Billion Laughs payloads) and enforces a strict 32 MiB input size cap",
         "Preserves non-secret serialization guard and meets 10,000-session load < 200 ms and fuzzy search < 30 ms benchmarks"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 2
     },
     {
       "id": "M2-R3",

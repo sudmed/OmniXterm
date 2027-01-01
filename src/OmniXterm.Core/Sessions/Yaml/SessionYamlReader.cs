@@ -1,345 +1,278 @@
+using System.Text;
 using OmniXterm.Contracts.Sessions;
+using YamlDotNet.Core.Events;
 
 namespace OmniXterm.Core.Sessions.Yaml;
 
-internal sealed class SessionYamlReader
+internal sealed partial class SessionYamlReader
 {
+    private const int StreamBufferSize = 65_536;
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    private readonly SafeYamlEventReader _events;
     private readonly StringPool _pool = new();
-    private readonly List<SessionFolder> _folders = [];
-    private readonly List<SessionDefinition> _sessions = [];
-    private readonly List<RecentSessionEntry> _recent = [];
-    private readonly Stack<(SubSectionKind Kind, int HeaderIndent)> _subStack = new(4);
+    private readonly FolderBuilder _folderBuilder = new();
+    private readonly SessionBuilder _sessionBuilder = new();
+    private readonly RecentBuilder _recentBuilder = new();
 
-    private int _schemaVersion = SessionTreeSnapshot.CurrentSchemaVersion;
-    private TopSectionKind _topSection = TopSectionKind.None;
-    private int _itemIndent = -1;
-    private FolderBuilder? _currentFolder;
-    private SessionBuilder? _currentSession;
-    private RecentBuilder? _currentRecent;
-    private string? _pendingLine;
-
-    public static SessionTreeSnapshot Read(TextReader reader)
+    private SessionYamlReader(TextReader reader)
     {
-        var parser = new SessionYamlReader();
-        return parser.Parse(reader);
+        _events = new SafeYamlEventReader(reader);
     }
 
-    private SessionTreeSnapshot Parse(TextReader reader)
+    public static SessionTreeSnapshot Read(Stream stream, long maxInputBytes = YamlSessionRepository.MaxYamlFileBytes)
     {
-        while (ReadNextLine(reader, out string? rawLine))
-        {
-            ProcessRawLine(reader, rawLine!);
-        }
-
-        FlushCurrentItem();
-        return new SessionTreeSnapshot(
-            _schemaVersion,
-            _folders.Count == 0 ? Array.Empty<SessionFolder>() : _folders.ToArray(),
-            _sessions.Count == 0 ? Array.Empty<SessionDefinition>() : _sessions.ToArray(),
-            _recent.Count == 0 ? Array.Empty<RecentSessionEntry>() : _recent.ToArray());
+        ArgumentNullException.ThrowIfNull(stream);
+        using var bounded = new BoundedReadStream(stream, maxInputBytes);
+        using var reader = new StreamReader(bounded, Utf8NoBom, detectEncodingFromByteOrderMarks: true, StreamBufferSize, leaveOpen: true);
+        return new SessionYamlReader(reader).ParseDocument();
     }
 
-    private bool ReadNextLine(TextReader reader, out string? line)
+    public static SessionTreeSnapshot Read(TextReader reader, long maxInputBytes = YamlSessionRepository.MaxYamlFileBytes)
     {
-        if (_pendingLine is not null)
-        {
-            line = _pendingLine;
-            _pendingLine = null;
-            return true;
-        }
-
-        line = reader.ReadLine();
-        return line is not null;
+        ArgumentNullException.ThrowIfNull(reader);
+        using var bounded = new BoundedTextReader(reader, maxInputBytes);
+        return new SessionYamlReader(bounded).ParseDocument();
     }
 
-    private void ProcessRawLine(TextReader reader, string rawLine)
+    private SessionTreeSnapshot ParseDocument()
     {
-        ReadOnlySpan<char> span = rawLine.AsSpan();
-        int indent = YamlScalarCodec.CountLeadingSpaces(span);
-        ReadOnlySpan<char> content = YamlScalarCodec.StripComment(span[indent..]);
-
-        if (content.IsEmpty)
+        if (!_events.MoveNext())
         {
-            return;
+            return SessionTreeSnapshot.Empty;
         }
 
-        if (indent == 0 && (content.Equals("---", StringComparison.Ordinal) || content.Equals("...", StringComparison.Ordinal)))
+        _events.Expect<StreamStart>("stream start");
+        if (_events.Current is StreamEnd)
         {
-            return;
+            return SessionTreeSnapshot.Empty;
         }
 
-        if (indent == 0)
+        _events.Expect<DocumentStart>("document start");
+        SessionTreeSnapshot snapshot = ParseDocumentBody();
+        _events.Expect<DocumentEnd>("document end");
+
+        if (_events.Current is not StreamEnd)
         {
-            HandleRootLine(content);
-            return;
+            throw new InvalidDataException("Multiple YAML documents are not supported in sessions.yaml.");
         }
 
-        if (_topSection == TopSectionKind.Skip || _topSection == TopSectionKind.None)
-        {
-            return;
-        }
-
-        PopFinishedSubSections(indent, content);
-
-        if (_subStack.Count > 0 && _subStack.Peek().Kind == SubSectionKind.SkipBlock)
-        {
-            return;
-        }
-
-        if (_subStack.Count > 0 && _subStack.Peek().Kind == SubSectionKind.TagsBlock)
-        {
-            HandleTagSequenceLine(content);
-            return;
-        }
-
-        if (IsNewSequenceItem(indent, content))
-        {
-            StartNewSequenceItem(reader, indent, content);
-            return;
-        }
-
-        ApplyPropertyLine(reader, indent, content);
+        return snapshot;
     }
 
-    private void HandleRootLine(ReadOnlySpan<char> content)
+    private SessionTreeSnapshot ParseDocumentBody()
     {
-        FlushCurrentItem();
-        _itemIndent = -1;
-        _subStack.Clear();
-
-        if (!YamlScalarCodec.TrySplitKeyValue(content, out ReadOnlySpan<char> key, out ReadOnlySpan<char> value))
+        if (_events.Current is DocumentEnd || _events.TryConsumeNullScalar())
         {
-            throw new InvalidDataException($"Expected root YAML key-value pair near '{content.ToString()}'.");
+            return SessionTreeSnapshot.Empty;
         }
 
-        if (key.Equals("schema_version", StringComparison.Ordinal))
+        _events.Expect<MappingStart>("root mapping");
+
+        int schemaVersion = SessionTreeSnapshot.CurrentSchemaVersion;
+        SessionFolder[] folders = Array.Empty<SessionFolder>();
+        SessionDefinition[] sessions = Array.Empty<SessionDefinition>();
+        RecentSessionEntry[] recent = Array.Empty<RecentSessionEntry>();
+
+        while (_events.Current is not MappingEnd)
         {
-            _schemaVersion = YamlScalarCodec.ParseInt(value);
-            if (_schemaVersion != SessionTreeSnapshot.CurrentSchemaVersion)
+            string key = _events.ReadScalar("root key").Value;
+            switch (key)
             {
-                throw new InvalidDataException($"Unsupported sessions.yaml schema_version '{_schemaVersion}'.");
-            }
-
-            _topSection = TopSectionKind.None;
-            return;
-        }
-
-        if (key.Equals("folders", StringComparison.Ordinal))
-        {
-            _topSection = value.Equals("[]", StringComparison.Ordinal) ? TopSectionKind.None : TopSectionKind.Folders;
-        }
-        else if (key.Equals("sessions", StringComparison.Ordinal))
-        {
-            _topSection = value.Equals("[]", StringComparison.Ordinal) ? TopSectionKind.None : TopSectionKind.Sessions;
-        }
-        else if (key.Equals("recent_sessions", StringComparison.Ordinal))
-        {
-            _topSection = value.Equals("[]", StringComparison.Ordinal) ? TopSectionKind.None : TopSectionKind.RecentSessions;
-        }
-        else
-        {
-            _topSection = TopSectionKind.Skip;
-        }
-    }
-
-    private void PopFinishedSubSections(int indent, ReadOnlySpan<char> content)
-    {
-        while (_subStack.Count > 0)
-        {
-            (SubSectionKind kind, int headerIndent) = _subStack.Peek();
-            if (kind == SubSectionKind.TagsBlock && indent == headerIndent && IsDashSequence(content))
-            {
-                break;
-            }
-
-            if (indent <= headerIndent)
-            {
-                _subStack.Pop();
-            }
-            else
-            {
-                break;
+                case "schema_version":
+                    schemaVersion = ParseSchemaVersion();
+                    break;
+                case "folders":
+                    folders = ReadFolders();
+                    break;
+                case "sessions":
+                    sessions = ReadSessions();
+                    break;
+                case "recent_sessions":
+                    recent = ReadRecentSessions();
+                    break;
+                default:
+                    _events.SkipValue();
+                    break;
             }
         }
+
+        _events.MoveNext();
+        return new SessionTreeSnapshot(schemaVersion, folders, sessions, recent);
     }
 
-    private bool IsNewSequenceItem(int indent, ReadOnlySpan<char> content)
+    private int ParseSchemaVersion()
     {
-        if (!IsDashSequence(content))
+        int version = SessionYamlScalarParser.ParseInt(_events.ReadScalar("schema_version"));
+        if (version != SessionTreeSnapshot.CurrentSchemaVersion)
         {
-            return false;
+            throw new InvalidDataException($"Unsupported sessions.yaml schema_version '{version}'.");
         }
 
-        return _subStack.Count == 0 && (_itemIndent < 0 || indent <= _itemIndent);
+        return version;
     }
 
-    private static bool IsDashSequence(ReadOnlySpan<char> content) =>
-        content.Length == 1 && content[0] == '-' ||
-        content.Length >= 2 && content[0] == '-' && char.IsWhiteSpace(content[1]);
-
-    private void StartNewSequenceItem(TextReader reader, int indent, ReadOnlySpan<char> content)
+    private SessionFolder[] ReadFolders()
     {
-        FlushCurrentItem();
-        _itemIndent = indent;
-        _subStack.Clear();
-
-        switch (_topSection)
+        if (_events.TryConsumeNullScalar())
         {
-            case TopSectionKind.Folders:
-                _currentFolder = new FolderBuilder();
-                break;
-            case TopSectionKind.Sessions:
-                _currentSession = new SessionBuilder();
-                break;
-            case TopSectionKind.RecentSessions:
-                _currentRecent = new RecentBuilder();
-                break;
+            return Array.Empty<SessionFolder>();
         }
 
-        if (content.Length > 1)
+        _events.Expect<SequenceStart>("folders sequence");
+        var list = new List<SessionFolder>();
+        while (_events.Current is not SequenceEnd)
         {
-            ReadOnlySpan<char> remainder = content[1..].TrimStart();
-            if (!remainder.IsEmpty)
+            list.Add(ReadFolder());
+        }
+
+        _events.MoveNext();
+        return list.Count == 0 ? Array.Empty<SessionFolder>() : list.ToArray();
+    }
+
+    private SessionFolder ReadFolder()
+    {
+        _events.Expect<MappingStart>("folder entry");
+        _folderBuilder.Reset();
+
+        while (_events.Current is not MappingEnd)
+        {
+            string key = _events.ReadScalar("folder key").Value;
+            switch (key)
             {
-                ApplyPropertyLine(reader, indent + 2, remainder);
+                case "id":
+                    _folderBuilder.Id = SessionYamlScalarParser.ParseString(_events.ReadScalar("folder.id"));
+                    break;
+                case "parent_id":
+                    _folderBuilder.ParentId = SessionYamlScalarParser.ParseNullableString(_events.ReadScalar("folder.parent_id"), _pool);
+                    break;
+                case "name":
+                    _folderBuilder.Name = SessionYamlScalarParser.ParseString(_events.ReadScalar("folder.name"));
+                    break;
+                case "color_hex":
+                    _folderBuilder.ColorHex = SessionYamlScalarParser.ParseNullableString(_events.ReadScalar("folder.color_hex"), _pool);
+                    break;
+                case "is_read_only":
+                    _folderBuilder.IsReadOnly = SessionYamlScalarParser.ParseBool(_events.ReadScalar("folder.is_read_only"));
+                    break;
+                case "overrides":
+                    if (!_events.TryConsumeNullScalar())
+                    {
+                        ReadOverridesInto(_folderBuilder.GetOrCreateOverrides());
+                    }
+
+                    break;
+                default:
+                    _events.SkipValue();
+                    break;
             }
         }
+
+        _events.MoveNext();
+        return _folderBuilder.Build();
     }
 
-    private void HandleTagSequenceLine(ReadOnlySpan<char> content)
+    private SessionDefinition[] ReadSessions()
     {
-        if (!IsDashSequence(content))
+        if (_events.TryConsumeNullScalar())
         {
-            return;
+            return Array.Empty<SessionDefinition>();
         }
 
-        ReadOnlySpan<char> itemValue = content.Length > 1 ? content[1..].Trim() : ReadOnlySpan<char>.Empty;
-        if (itemValue.IsEmpty)
+        _events.Expect<SequenceStart>("sessions sequence");
+        var list = new List<SessionDefinition>();
+        while (_events.Current is not SequenceEnd)
         {
-            return;
+            list.Add(ReadSession());
         }
 
-        OverridesBuilder? overrides = _currentSession?.GetOrCreateOverrides() ?? _currentFolder?.GetOrCreateOverrides();
-        overrides?.GetOrCreateTags().Add(YamlScalarCodec.ParseString(itemValue, _pool));
+        _events.MoveNext();
+        return list.Count == 0 ? Array.Empty<SessionDefinition>() : list.ToArray();
     }
 
-    private void ApplyPropertyLine(TextReader reader, int indent, ReadOnlySpan<char> content)
+    private SessionDefinition ReadSession()
     {
-        if (!YamlScalarCodec.TrySplitKeyValue(content, out ReadOnlySpan<char> key, out ReadOnlySpan<char> value))
+        _events.Expect<MappingStart>("session entry");
+        _sessionBuilder.Reset();
+
+        while (_events.Current is not MappingEnd)
         {
-            throw new InvalidDataException($"Invalid YAML mapping entry '{content.ToString()}'.");
+            string key = _events.ReadScalar("session key").Value;
+            ApplySessionField(_sessionBuilder, key);
         }
 
-        if (_subStack.Count > 0)
-        {
-            ApplySubSectionProperty(indent, key, value);
-            return;
-        }
+        _events.MoveNext();
+        return _sessionBuilder.Build();
+    }
 
-        if (_currentFolder is not null)
+    private void ApplySessionField(SessionBuilder builder, string key)
+    {
+        switch (key)
         {
-            SessionYamlFieldApplier.ApplyFolderField(_currentFolder, key, value, _pool, out SubSectionKind next);
-            PushSubSectionIfNeeded(next, indent);
-            return;
-        }
-
-        if (_currentSession is not null)
-        {
-            if (key.Equals("notes", StringComparison.Ordinal) && IsBlockScalarIndicator(value))
-            {
-                _currentSession.Notes = ReadBlockScalar(reader, indent, value);
-                return;
-            }
-
-            SessionYamlFieldApplier.ApplySessionField(_currentSession, key, value, _pool, out SubSectionKind next);
-            PushSubSectionIfNeeded(next, indent);
-            return;
-        }
-
-        if (_currentRecent is not null)
-        {
-            SessionYamlFieldApplier.ApplyRecentField(_currentRecent, key, value);
+            case "id":
+                builder.Id = SessionYamlScalarParser.ParseString(_events.ReadScalar("session.id"));
+                break;
+            case "folder_id":
+                builder.FolderId = SessionYamlScalarParser.ParseNullableString(_events.ReadScalar("session.folder_id"), _pool);
+                break;
+            case "name":
+                builder.Name = SessionYamlScalarParser.ParseString(_events.ReadScalar("session.name"));
+                break;
+            case "protocol":
+                builder.Protocol = SessionYamlScalarParser.ParseProtocol(_events.ReadScalar("session.protocol"));
+                break;
+            case "host":
+                builder.Host = SessionYamlScalarParser.ParseNullableString(_events.ReadScalar("session.host")) ?? string.Empty;
+                break;
+            case "port":
+                builder.Port = SessionYamlScalarParser.ParseInt(_events.ReadScalar("session.port"));
+                break;
+            case "is_favorite":
+                builder.IsFavorite = SessionYamlScalarParser.ParseBool(_events.ReadScalar("session.is_favorite"));
+                break;
+            case "is_read_only":
+                builder.IsReadOnly = SessionYamlScalarParser.ParseBool(_events.ReadScalar("session.is_read_only"));
+                break;
+            default:
+                ApplySessionExtendedField(builder, key);
+                break;
         }
     }
 
-    private void ApplySubSectionProperty(int indent, ReadOnlySpan<char> key, ReadOnlySpan<char> value)
+    private void ApplySessionExtendedField(SessionBuilder builder, string key)
     {
-        SubSectionKind active = _subStack.Peek().Kind;
-        switch (active)
+        switch (key)
         {
-            case SubSectionKind.Overrides:
-                OverridesBuilder overrides = _currentSession is not null
-                    ? _currentSession.GetOrCreateOverrides()
-                    : _currentFolder!.GetOrCreateOverrides();
-                SessionYamlFieldApplier.ApplyOverridesField(overrides, key, value, _pool, out SubSectionKind next);
-                PushSubSectionIfNeeded(next, indent);
+            case "notes":
+                builder.Notes = SessionYamlScalarParser.ParseNotes(_events.ReadScalar("session.notes"));
                 break;
-
-            case SubSectionKind.Proxy:
-                ProxyBuilder proxy = (_currentSession?.GetOrCreateOverrides() ?? _currentFolder!.GetOrCreateOverrides())
-                    .GetOrCreateProxy();
-                SessionYamlFieldApplier.ApplyProxyField(proxy, key, value, _pool);
-                break;
-
-            case SubSectionKind.EnvVarsBlock:
-                Dictionary<string, string> env = (_currentSession?.GetOrCreateOverrides() ?? _currentFolder!.GetOrCreateOverrides())
-                    .GetOrCreateEnvironmentVariables();
-                env[YamlScalarCodec.ParseString(key, _pool)] = YamlScalarCodec.ParseNullableString(value) ?? string.Empty;
-                break;
-
-            case SubSectionKind.ProtocolOptions:
-                if (_currentSession is not null)
+            case "overrides":
+                if (!_events.TryConsumeNullScalar())
                 {
-                    _currentSession.GetOrCreateProtocolOptions()[YamlScalarCodec.ParseString(key, _pool)] =
-                        YamlScalarCodec.ParseNullableString(value) ?? string.Empty;
+                    ReadOverridesInto(builder.GetOrCreateOverrides());
                 }
+
+                break;
+            case "protocol_options":
+                if (!_events.TryConsumeNullScalar())
+                {
+                    ReadStringMapInto(builder.GetOrCreateProtocolOptions());
+                }
+
+                break;
+            case "username":
+            case "credential_ref":
+            case "tags":
+            case "proxy_jump_session_id":
+                if (!_events.TryConsumeNullScalar())
+                {
+                    ApplyOverridesField(builder.GetOrCreateOverrides(), key);
+                }
+
+                break;
+            default:
+                _events.SkipValue();
                 break;
         }
-    }
-
-    private void PushSubSectionIfNeeded(SubSectionKind next, int indent)
-    {
-        if (next != SubSectionKind.None)
-        {
-            _subStack.Push((next, indent));
-        }
-    }
-
-    private void FlushCurrentItem()
-    {
-        if (_currentFolder is not null)
-        {
-            _folders.Add(_currentFolder.Build());
-            _currentFolder = null;
-        }
-        else if (_currentSession is not null)
-        {
-            _sessions.Add(_currentSession.Build());
-            _currentSession = null;
-        }
-        else if (_currentRecent is not null)
-        {
-            _recent.Add(_currentRecent.Build());
-            _currentRecent = null;
-        }
-    }
-
-    private static bool IsBlockScalarIndicator(ReadOnlySpan<char> value) =>
-        value.Length >= 1 && (value[0] == '|' || value[0] == '>');
-
-    private string ReadBlockScalar(TextReader reader, int keyIndent, ReadOnlySpan<char> indicator)
-    {
-        string value = YamlBlockScalarReader.Read(reader, keyIndent, indicator, out string? pushedBack);
-        _pendingLine = pushedBack;
-        return value;
-    }
-
-    private enum TopSectionKind
-    {
-        None,
-        Folders,
-        Sessions,
-        RecentSessions,
-        Skip,
     }
 }

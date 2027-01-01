@@ -15,6 +15,7 @@ public sealed class ScrollbackStore : IDisposable
 
     private int _hotHead;
     private int _hotCount;
+    private long _totalEvictedLines;
     private bool _disposed;
 
     public ScrollbackStore(
@@ -51,6 +52,11 @@ public sealed class ScrollbackStore : IDisposable
     public long Count
     {
         get { lock (_syncRoot) { return GetCountUnlocked(); } }
+    }
+
+    public long TotalEvictedLines
+    {
+        get { lock (_syncRoot) { return _totalEvictedLines; } }
     }
 
     public int MaxTotalLines => _maxTotalLines;
@@ -174,6 +180,7 @@ public sealed class ScrollbackStore : IDisposable
             Array.Clear(_hotRing);
             _hotHead = 0;
             _hotCount = 0;
+            _totalEvictedLines = 0;
             _diskSpill?.Clear();
         }
     }
@@ -243,6 +250,7 @@ public sealed class ScrollbackStore : IDisposable
     {
         _hotRing[_hotHead] = line;
         _hotHead = (_hotHead + 1) % _hotCapacity;
+        _totalEvictedLines++;
     }
 
     private void EnforceMaxTotalLinesUnlocked()
@@ -254,6 +262,7 @@ public sealed class ScrollbackStore : IDisposable
         }
 
         _diskSpill.TrimOldestLines(overflow);
+        _totalEvictedLines += overflow;
     }
 
     private void ReloadLastSpilledBlockUnlocked()

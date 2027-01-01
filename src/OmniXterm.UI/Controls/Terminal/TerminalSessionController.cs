@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using OmniXterm.Contracts.Sessions;
 using OmniXterm.Contracts.Terminal;
 using OmniXterm.Terminal.Core.Buffer;
 using OmniXterm.Terminal.Core.Highlighting;
@@ -18,6 +19,8 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
     private readonly object _bufferGate = new();
 
     private IPtySession? _ptySession;
+    private SessionLogPipe? _logPipe;
+    private string _currentTitle = string.Empty;
     private int _drainScheduled;
     private int _disposed;
 
@@ -33,6 +36,7 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
 
         _parser.TitleChanged += OnParserTitleChanged;
         _parser.WorkingDirectoryChanged += OnParserWorkingDirectoryChanged;
+        _parser.ModeChanged += OnParserModeChanged;
         _parser.BellRang += OnParserBellRang;
         _parser.ResponseGenerated += OnParserResponseGenerated;
     }
@@ -47,11 +51,23 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
 
     public bool HasAttachedSession => Volatile.Read(ref _ptySession) is not null;
 
+    public string CurrentTitle => Volatile.Read(ref _currentTitle);
+
+    public bool IsLogging => Volatile.Read(ref _logPipe) is not null;
+
+    public string? ActiveLogFilePath => Volatile.Read(ref _logPipe)?.Logger.FilePath;
+
+    public SessionLogFormat? ActiveLogFormat => Volatile.Read(ref _logPipe)?.Logger.Format;
+
     public event Action? OutputProcessed;
 
     public event Action<string>? TitleChanged;
 
     public event Action<string>? WorkingDirectoryChanged;
+
+    public event Action<bool>? SynchronizedOutputChanged;
+
+    public event Action<bool, string?>? LoggingStateChanged;
 
     public event Action? BellRang;
 
@@ -108,6 +124,13 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
             return;
         }
 
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        Volatile.Read(ref _logPipe)?.Enqueue(utf8Bytes);
+
         lock (_bufferGate)
         {
             if (Volatile.Read(ref _disposed) != 0)
@@ -121,6 +144,17 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
         if (Volatile.Read(ref _disposed) == 0)
         {
             OutputProcessed?.Invoke();
+        }
+    }
+
+    public IReadOnlyList<string> GetLastCommandOutputs(int count = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        lock (_bufferGate)
+        {
+            return Volatile.Read(ref _disposed) != 0
+                ? []
+                : _screenBuffer.GetLastCommandOutputs(count);
         }
     }
 
@@ -182,6 +216,7 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
             return;
         }
 
+        DisposeLogPipeSync();
         DisposeBufferResources();
     }
 
@@ -199,6 +234,7 @@ public sealed partial class TerminalSessionController : IAsyncDisposable
         }
         finally
         {
+            await DisposeLogPipeAsync().ConfigureAwait(false);
             DisposeBufferResources();
         }
     }

@@ -6,7 +6,7 @@ using OmniXterm.Terminal.Core.Search;
 
 namespace OmniXterm.Terminal.Core.Buffer;
 
-public sealed partial class TerminalScreenBuffer : IScreenBuffer, ITerminalAsciiRunSink
+public sealed partial class TerminalScreenBuffer : IScreenBuffer, ITerminalAsciiRunSink, ISemanticPromptSink
 {
     private const TerminalModeFlags DefaultModes = TerminalModeFlags.AutoWrap | TerminalModeFlags.CursorVisible;
 
@@ -14,6 +14,7 @@ public sealed partial class TerminalScreenBuffer : IScreenBuffer, ITerminalAscii
     private readonly ScreenGrid _altGrid;
     private readonly ScrollbackStore _scrollback;
     private readonly TerminalSearchEngine _searchEngine;
+    private readonly SemanticCommandTracker _semanticCommands = new();
 
     private TerminalModeFlags _activeModes = DefaultModes;
     private TerminalCellStyle _currentStyle = TerminalCellStyle.Default;
@@ -53,11 +54,15 @@ public sealed partial class TerminalScreenBuffer : IScreenBuffer, ITerminalAscii
 
     public bool IsAltScreen => HasMode(TerminalModeFlags.AlternateScreen);
 
+    public bool IsSynchronizedOutput => HasMode(TerminalModeFlags.SynchronizedOutput);
+
     public TerminalModeFlags ActiveModes => _activeModes;
 
     public TerminalCellStyle CurrentStyle => _currentStyle;
 
     public TerminalHyperlink? CurrentHyperlink => _currentHyperlink;
+
+    public string CurrentTitle { get; private set; } = string.Empty;
 
     public int ScrollTop => ActiveGrid.ScrollTop;
 
@@ -74,6 +79,15 @@ public sealed partial class TerminalScreenBuffer : IScreenBuffer, ITerminalAscii
     public int SpilledBlockCount => _scrollback.SpilledBlockCount;
 
     public string? SpillFilePath => _scrollback.SpillFilePath;
+
+    public IReadOnlyList<SemanticCommandRecord> SemanticCommands
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _semanticCommands.GetSnapshot(_scrollback.TotalEvictedLines, TotalLines);
+        }
+    }
 
     private ScreenGrid ActiveGrid => IsAltScreen ? _altGrid : _primaryGrid;
 
@@ -187,17 +201,43 @@ public sealed partial class TerminalScreenBuffer : IScreenBuffer, ITerminalAscii
         return _searchEngine.Search(this, options);
     }
 
+    public void SetTitle(string? title)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        CurrentTitle = OscPayloadSanitizer.SanitizeTitle(title);
+    }
+
+    public void RecordSemanticMarker(SemanticPromptMarker marker)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (IsAltScreen)
+        {
+            return;
+        }
+
+        long monotonicLine = _scrollback.TotalEvictedLines + _scrollback.Count + _primaryGrid.CursorY;
+        _semanticCommands.Record(marker, monotonicLine, _primaryGrid.CursorX);
+    }
+
+    public IReadOnlyList<string> GetLastCommandOutputs(int count = 1)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _semanticCommands.GetLastCommandOutputs(this, _scrollback.TotalEvictedLines, count);
+    }
+
     public void Reset()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _activeModes = DefaultModes;
         _currentStyle = TerminalCellStyle.Default;
         _currentHyperlink = null;
+        CurrentTitle = string.Empty;
         _cursorStyle = CursorStyle.Default;
 
         ResetGrid(_primaryGrid);
         ResetGrid(_altGrid);
         _scrollback.Clear();
+        _semanticCommands.Clear();
         _version++;
     }
 

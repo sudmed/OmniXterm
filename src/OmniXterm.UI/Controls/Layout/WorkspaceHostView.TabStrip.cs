@@ -37,6 +37,8 @@ public sealed partial class WorkspaceHostView
         AutomationProperties.SetAutomationId(Preset6Button, "Preset6Button");
         AutomationProperties.SetAutomationId(Preset9Button, "Preset9Button");
         AutomationProperties.SetAutomationId(TearOffTabButton, "TearOffTabButton");
+        AutomationProperties.SetAutomationId(LogToggleButton, "ToggleSessionLoggingButton");
+        AutomationProperties.SetAutomationId(CopyOutputButton, "CopyLastCommandOutputButton");
         AutomationProperties.SetAutomationId(FocusModeButton, "FocusModeButton");
     }
 

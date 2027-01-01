@@ -6,6 +6,7 @@ using OmniXterm.Contracts.Sessions;
 using OmniXterm.Contracts.Terminal;
 using OmniXterm.Core.Config;
 using OmniXterm.Core.Import;
+using OmniXterm.Core.Logging;
 using OmniXterm.Core.Security;
 using OmniXterm.Core.Sessions;
 using OmniXterm.Core.Sessions.OpenSsh;
@@ -63,6 +64,8 @@ public sealed class AppCompositionRoot : IDisposable, IAsyncDisposable
         KeePassProvider = CreateKeePassProvider(Options);
         SecretRedactor = new SecretRedactor();
         SecretResolver = BuildSecretResolver();
+        PolicyService = Options.PolicyService ?? new PolicyService(Paths.BaseDirectory);
+        SessionLoggerFactory = Options.SessionLoggerFactory ?? new SessionLoggerFactory(SecretRedactor, PolicyService, AclProtector);
 
         _localTrustStore = new LocalTrustProxyCommandStore(PathResolver);
         ProxyCommandTrustStore = _localTrustStore;
@@ -110,6 +113,10 @@ public sealed class AppCompositionRoot : IDisposable, IAsyncDisposable
     public ISecretRedactor SecretRedactor { get; }
 
     public ISecretResolver SecretResolver { get; }
+
+    public IPolicyService PolicyService { get; }
+
+    public ISessionLoggerFactory SessionLoggerFactory { get; }
 
     public IProxyCommandTrustStore ProxyCommandTrustStore { get; }
 

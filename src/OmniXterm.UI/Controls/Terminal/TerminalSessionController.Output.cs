@@ -1,10 +1,62 @@
 using System.Diagnostics;
 using Avalonia.Threading;
+using OmniXterm.Contracts.Sessions;
+using OmniXterm.Contracts.Terminal;
 
 namespace OmniXterm.UI.Controls.Terminal;
 
 public sealed partial class TerminalSessionController
 {
+    public async Task StartLoggingAsync(ISessionLogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            await logger.DisposeAsync().ConfigureAwait(false);
+            throw new ObjectDisposedException(nameof(TerminalSessionController));
+        }
+
+        var nextPipe = new SessionLogPipe(logger);
+        SessionLogPipe? previous = Interlocked.Exchange(ref _logPipe, nextPipe);
+        if (previous is not null)
+        {
+            await previous.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _logPipe, null, nextPipe), nextPipe))
+            {
+                await nextPipe.DisposeAsync().ConfigureAwait(false);
+            }
+
+            throw new ObjectDisposedException(nameof(TerminalSessionController));
+        }
+
+        LoggingStateChanged?.Invoke(true, logger.FilePath);
+    }
+
+    public async Task StopLoggingAsync()
+    {
+        SessionLogPipe? pipe = Interlocked.Exchange(ref _logPipe, null);
+        if (pipe is null)
+        {
+            return;
+        }
+
+        await pipe.DisposeAsync().ConfigureAwait(false);
+        if (Volatile.Read(ref _disposed) == 0)
+        {
+            LoggingStateChanged?.Invoke(false, null);
+        }
+    }
+
+    public Task FlushLoggingAsync(CancellationToken ct = default)
+    {
+        SessionLogPipe? pipe = Volatile.Read(ref _logPipe);
+        return pipe is not null ? pipe.FlushAsync(ct) : Task.CompletedTask;
+    }
+
     private void OnPtyDataReceived(ReadOnlyMemory<byte> chunk)
     {
         if (Volatile.Read(ref _disposed) != 0 || chunk.IsEmpty)
@@ -12,6 +64,7 @@ public sealed partial class TerminalSessionController
             return;
         }
 
+        Volatile.Read(ref _logPipe)?.Enqueue(chunk.Span);
         _pendingOutput.Enqueue(chunk.ToArray());
         ScheduleUiDrain();
     }
@@ -84,8 +137,24 @@ public sealed partial class TerminalSessionController
     {
         _parser.TitleChanged -= OnParserTitleChanged;
         _parser.WorkingDirectoryChanged -= OnParserWorkingDirectoryChanged;
+        _parser.ModeChanged -= OnParserModeChanged;
         _parser.BellRang -= OnParserBellRang;
         _parser.ResponseGenerated -= OnParserResponseGenerated;
+    }
+
+    private void DisposeLogPipeSync()
+    {
+        SessionLogPipe? pipe = Interlocked.Exchange(ref _logPipe, null);
+        pipe?.DisposeSyncBestEffort();
+    }
+
+    private async Task DisposeLogPipeAsync()
+    {
+        SessionLogPipe? pipe = Interlocked.Exchange(ref _logPipe, null);
+        if (pipe is not null)
+        {
+            await pipe.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     private void ClearPendingQueue()
@@ -95,9 +164,21 @@ public sealed partial class TerminalSessionController
         }
     }
 
-    private void OnParserTitleChanged(string title) => TitleChanged?.Invoke(title);
+    private void OnParserTitleChanged(string title)
+    {
+        Volatile.Write(ref _currentTitle, title);
+        TitleChanged?.Invoke(title);
+    }
 
     private void OnParserWorkingDirectoryChanged(string cwd) => WorkingDirectoryChanged?.Invoke(cwd);
+
+    private void OnParserModeChanged(TerminalModeFlags mode, bool enabled)
+    {
+        if (mode == TerminalModeFlags.SynchronizedOutput)
+        {
+            SynchronizedOutputChanged?.Invoke(enabled);
+        }
+    }
 
     private void OnParserBellRang() => BellRang?.Invoke();
 

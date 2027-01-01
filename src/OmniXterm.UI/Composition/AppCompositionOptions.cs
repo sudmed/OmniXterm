@@ -1,5 +1,6 @@
 using OmniXterm.Contracts.Protocols;
 using OmniXterm.Contracts.Security;
+using OmniXterm.Contracts.Sessions;
 using OmniXterm.Contracts.Terminal;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.Controls.Terminal;
@@ -55,6 +56,10 @@ public sealed record AppCompositionOptions
     public IUserOnlyPathAclProtector? AclProtector { get; init; }
 
     public IWindowsCredentialStore? WindowsCredentialStore { get; init; }
+
+    public IPolicyService? PolicyService { get; init; }
+
+    public ISessionLoggerFactory? SessionLoggerFactory { get; init; }
 
     public TimeProvider? TimeProvider { get; init; }
 }

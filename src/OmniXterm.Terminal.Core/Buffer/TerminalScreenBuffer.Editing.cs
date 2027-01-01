@@ -75,6 +75,7 @@ public sealed partial class TerminalScreenBuffer
                 if (!IsAltScreen)
                 {
                     _scrollback.Clear();
+                    _semanticCommands.Clear();
                 }
 
                 break;

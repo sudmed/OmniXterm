@@ -39,9 +39,13 @@ public sealed partial class WorkspaceTab
     private void RegisterHost(string paneId, TerminalHostView host)
     {
         _hosts[paneId] = host;
-        Action<string> handler = title => OnPaneTitleChanged(paneId, title);
-        _titleHandlers[paneId] = handler;
-        host.TitleChanged += handler;
+        Action<string> titleHandler = title => OnPaneTitleChanged(paneId, title);
+        _titleHandlers[paneId] = titleHandler;
+        host.TitleChanged += titleHandler;
+
+        Action<bool, string?> loggingHandler = (isActive, path) => OnPaneLoggingStateChanged(paneId, isActive, path);
+        _loggingHandlers[paneId] = loggingHandler;
+        host.LoggingStateChanged += loggingHandler;
     }
 
     private TerminalHostView? UnregisterHost(string paneId)
@@ -51,9 +55,14 @@ public sealed partial class WorkspaceTab
             return null;
         }
 
-        if (_titleHandlers.Remove(paneId, out Action<string>? handler))
+        if (_titleHandlers.Remove(paneId, out Action<string>? titleHandler))
         {
-            host.TitleChanged -= handler;
+            host.TitleChanged -= titleHandler;
+        }
+
+        if (_loggingHandlers.Remove(paneId, out Action<bool, string?>? loggingHandler))
+        {
+            host.LoggingStateChanged -= loggingHandler;
         }
 
         return host;
@@ -85,11 +94,17 @@ public sealed partial class WorkspaceTab
                 pair.Value.TitleChanged -= handler;
             }
 
+            if (_loggingHandlers.TryGetValue(pair.Key, out Action<bool, string?>? loggingHandler))
+            {
+                pair.Value.LoggingStateChanged -= loggingHandler;
+            }
+
             hosts.Add(pair.Value);
         }
 
         _hosts.Clear();
         _titleHandlers.Clear();
+        _loggingHandlers.Clear();
         return hosts;
     }
 
@@ -118,6 +133,22 @@ public sealed partial class WorkspaceTab
         {
             Title = newTitle;
         }
+    }
+
+    private void OnPaneLoggingStateChanged(string paneId, bool isActive, string? filePath)
+    {
+        if (string.Equals(FocusedPaneId, paneId, StringComparison.Ordinal))
+        {
+            ActivePaneLoggingStateChanged?.Invoke(isActive, filePath);
+        }
+    }
+
+    private void NotifyActivePaneLoggingState()
+    {
+        TerminalHostView? active = ActiveTerminalHost;
+        ActivePaneLoggingStateChanged?.Invoke(
+            active?.IsSessionLoggingActive ?? false,
+            active?.ActiveLogFilePath);
     }
 
     private string NextPaneId()

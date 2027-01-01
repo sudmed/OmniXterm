@@ -98,6 +98,16 @@
                   Content="Pop Out"
                   ToolTip.Tip="Tear Off Active Tab"
                   Click="OnTearOffClick" />
+          <Button x:Name="LogToggleButton"
+                  Classes="workspace-tool"
+                  Content="Log"
+                  ToolTip.Tip="Toggle Per-Session Logging"
+                  Click="OnToggleSessionLoggingClick" />
+          <Button x:Name="CopyOutputButton"
+                  Classes="workspace-tool"
+                  Content="Copy Out"
+                  ToolTip.Tip="Copy Last Command Output (Ctrl+Shift+O)"
+                  Click="OnCopyLastCommandOutputClick" />
           <Button x:Name="FocusModeButton"
                   Classes="workspace-tool"
                   Content="Zen"

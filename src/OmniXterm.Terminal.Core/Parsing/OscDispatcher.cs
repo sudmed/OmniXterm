@@ -14,6 +14,8 @@ internal interface IOscCallbackTarget
     void OnHyperlinkChanged(TerminalHyperlink? hyperlink);
 
     void OnClipboardWriteRequested(string text);
+
+    void OnSemanticMarkerReceived(SemanticPromptMarker marker);
 }
 
 internal sealed class OscDispatcher
@@ -122,7 +124,7 @@ internal sealed class OscDispatcher
         {
             case 0:
             case 2:
-                target.OnTitleChanged(Encoding.UTF8.GetString(data));
+                target.OnTitleChanged(OscPayloadSanitizer.SanitizeTitle(Encoding.UTF8.GetString(data)));
                 break;
             case 7:
                 target.OnWorkingDirectoryChanged(Encoding.UTF8.GetString(data));
@@ -132,6 +134,14 @@ internal sealed class OscDispatcher
                 break;
             case 52:
                 DispatchClipboard(data, target);
+                break;
+            case 133:
+            case 633:
+                if (OscPayloadSanitizer.TryParseSemanticMarker(command, data, out SemanticPromptMarker marker))
+                {
+                    target.OnSemanticMarkerReceived(marker);
+                }
+
                 break;
         }
     }
@@ -152,9 +162,15 @@ internal sealed class OscDispatcher
             return;
         }
 
-        string? id = ExtractHyperlinkId(paramBytes);
-        string uri = Encoding.UTF8.GetString(uriBytes);
-        target.OnHyperlinkChanged(new TerminalHyperlink(id, uri));
+        string? id = OscPayloadSanitizer.SanitizeHyperlinkId(ExtractHyperlinkId(paramBytes));
+        string rawUri = Encoding.UTF8.GetString(uriBytes);
+        if (!OscPayloadSanitizer.TrySanitizeHyperlinkUri(rawUri, out string safeUri))
+        {
+            target.OnHyperlinkChanged(null);
+            return;
+        }
+
+        target.OnHyperlinkChanged(new TerminalHyperlink(id, safeUri));
     }
 
     private static string? ExtractHyperlinkId(ReadOnlySpan<byte> paramBytes)

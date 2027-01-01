@@ -243,6 +243,7 @@ public sealed partial class MainWindow : Window
 
         bool requiresAsyncCleanup =
             WorkspaceHost.HasAttachedSessions ||
+            WorkspaceHost.HasActiveSessionLoggers ||
             WorkspaceHost.HasPendingSessionStarts ||
             (_shellStartTask is not null && !_shellStartTask.IsCompleted) ||
             (_sessionsInitTask is not null && !_sessionsInitTask.IsCompleted);

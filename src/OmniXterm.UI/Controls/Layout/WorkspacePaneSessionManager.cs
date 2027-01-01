@@ -9,7 +9,7 @@ using OmniXterm.UI.Controls.Terminal;
 
 namespace OmniXterm.UI.Controls.Layout;
 
-internal sealed class WorkspacePaneSessionManager
+internal sealed partial class WorkspacePaneSessionManager
 {
     private static readonly object StartedMarker = new();
 

@@ -31,6 +31,7 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(sessionController);
         InitializeComponent();
         AutomationProperties.SetAutomationId(this, "TerminalHostView");
+        AutomationProperties.SetName(this, "Terminal Host");
 
         _sessionController = sessionController;
         _searchSession = new IncrementalSearchSession(_sessionController.ScreenBuffer);
@@ -172,6 +173,8 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
         _sessionController.OutputProcessed += OnSessionOutputProcessed;
         _sessionController.TitleChanged += OnSessionTitleChanged;
         _sessionController.WorkingDirectoryChanged += OnSessionWorkingDirectoryChanged;
+        _sessionController.SynchronizedOutputChanged += OnSynchronizedOutputChanged;
+        _sessionController.LoggingStateChanged += OnSessionLoggingStateChanged;
         _sessionController.SessionExited += OnSessionExited;
     }
 
@@ -191,6 +194,8 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
         _sessionController.OutputProcessed -= OnSessionOutputProcessed;
         _sessionController.TitleChanged -= OnSessionTitleChanged;
         _sessionController.WorkingDirectoryChanged -= OnSessionWorkingDirectoryChanged;
+        _sessionController.SynchronizedOutputChanged -= OnSynchronizedOutputChanged;
+        _sessionController.LoggingStateChanged -= OnSessionLoggingStateChanged;
         _sessionController.SessionExited -= OnSessionExited;
     }
 
@@ -281,7 +286,11 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
         }
     }
 
-    private void OnSessionTitleChanged(string title) => TitleChanged?.Invoke(title);
+    private void OnSessionTitleChanged(string title)
+    {
+        ApplyTerminalAccessibleTitle(title);
+        TitleChanged?.Invoke(title);
+    }
 
     private void OnSessionWorkingDirectoryChanged(string cwd) => WorkingDirectoryChanged?.Invoke(cwd);
 

@@ -197,7 +197,8 @@ public sealed class AppCompositionAndSessionTreeUiTests
             FlushUi();
 
             Assert.Equal(10_000, tree.TotalSessionCount);
-            Assert.Equal(10_050, tree.VisibleNodes.Count);
+            Assert.Equal(10_051, tree.VisibleNodes.Count);
+            Assert.Equal(SessionTreeNodeKind.UserSessionsRoot, tree.VisibleNodes[0].Kind);
 
             // Warmup & measure fuzzy search
             tree.SearchQuery = "svc-node-09942";

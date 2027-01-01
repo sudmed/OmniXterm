@@ -18,7 +18,7 @@ namespace OmniXterm.UI.Views;
 
 public sealed partial class MainWindow : Window
 {
-    private const double DefaultSidebarWidth = 280.0;
+    private const double DefaultSidebarWidth = 268.0;
 
     private readonly CancellationTokenSource _lifetimeCts = new();
     private readonly WorkspaceWindowCoordinator _coordinator;
@@ -158,9 +158,11 @@ public sealed partial class MainWindow : Window
 
     public IReadOnlyList<LocalShellInfo> DetectedShells => WorkspaceHost.DetectedShells;
 
-    public StackPanel LocalShellsPanel => LocalShellsListPanel;
-
     public SessionTreeView SessionTreeView => SessionTreeControl;
+
+    public WorkspaceHomeView WorkspaceHomeView => WorkspaceHomeControl;
+
+    public bool IsHomeViewVisible => WorkspaceHomeContainer.IsVisible;
 
     internal ILocalShellDetector? CustomShellDetector => _hasCustomShellDetector ? ShellDetector : null;
 

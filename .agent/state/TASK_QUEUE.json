@@ -2,7 +2,7 @@
   "project": "OmniXterm",
   "target_os": "Windows 10 (build 19041+) / Windows 11 x64",
   "target_framework": "net10.0-windows10.0.19041.0",
-  "current_milestone": "M2",
+  "current_milestone": "M3",
   "max_retries_per_task": 3,
   "tasks": [
     {
@@ -302,7 +302,7 @@
         "Locks zero-dependency M3 contracts in OmniXterm.Contracts (ISshTransport, ISftpClient, ITransferQueue, ISshKeyService, ISshAgent, ITunnelManager, IHostHealthMonitor)",
         "Creates pure net10.0 OmniXterm.Protocols.Ssh referencing pinned SSH.NET 2026.0.1 with NetArchTest and SolutionPolicyTests green"
       ],
-      "status": "pending",
+      "status": "done",
       "retries": 0
     },
     {

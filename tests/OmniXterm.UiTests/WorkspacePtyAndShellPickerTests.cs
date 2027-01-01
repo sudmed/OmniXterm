@@ -7,6 +7,7 @@ using OmniXterm.Contracts.Layout;
 using OmniXterm.Contracts.Protocols;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.ViewModels;
+using OmniXterm.UI.ViewModels.Sessions;
 using OmniXterm.UI.Views;
 using Xunit;
 using static OmniXterm.UiTests.WorkspaceUiTestHelpers;
@@ -131,24 +132,30 @@ public sealed class WorkspacePtyAndShellPickerTests
         try
         {
             Assert.Equal(sampleShells.Count, window.DetectedShells.Count);
-            Assert.Equal(sampleShells.Count, window.LocalShellsPanel.Children.Count);
+            SessionTreeViewModel tree = Assert.IsType<SessionTreeViewModel>(
+                Assert.IsType<MainWindowViewModel>(window.DataContext).SessionTree);
+            Assert.Equal(sampleShells.Count, tree.LocalShells.Count);
 
             ClickFlyoutShellItem(window, "ShellMenuItem_cmd");
             await PumpAsync();
             Assert.Equal("Command Prompt", window.Workspace.ActiveTab!.Title);
             Assert.Equal(@"C:\Windows\System32\cmd.exe", factory.Created[^1].Options.ExecutablePath);
 
-            ClickSidebarButton(window, "SidebarShellButton_wsl:Ubuntu");
+            SessionTreeNodeViewModel wslNode = Assert.Single(
+                tree.VisibleNodes,
+                n => n.IsLocalShell && n.LocalShell?.Id == "wsl:Ubuntu");
+            await tree.ActivateNodeAsync(wslNode);
             await PumpAsync();
             Assert.Equal("WSL: Ubuntu (WSL2)", window.Workspace.ActiveTab!.Title);
             Assert.Equal("-d Ubuntu", factory.Created[^1].Options.Arguments);
 
-            ClickSidebarButton(window, "SidebarShellSplitH_git-bash");
+            LocalShellInfo gitBash = sampleShells.Single(s => s.Id == "git-bash");
+            tree.RequestLocalShellSplit(SplitOrientation.Horizontal, gitBash);
             await PumpAsync();
             Assert.Equal(2, window.Workspace.ActiveTab!.PaneCount);
             Assert.Equal("--login -i", factory.Created[^1].Options.Arguments);
 
-            window.Workspace.SelectedDefaultShell = sampleShells.Single(s => s.Id == "git-bash");
+            window.Workspace.SelectedDefaultShell = gitBash;
             window.Workspace.CreateNewTab();
             await PumpAsync();
             Assert.Equal(@"C:\Program Files\Git\bin\bash.exe", factory.Created[^1].Options.ExecutablePath);
@@ -230,14 +237,6 @@ public sealed class WorkspacePtyAndShellPickerTests
             window.Workspace.ShellPickerFlyout.Items.OfType<MenuItem>(),
             m => AutomationProperties.GetAutomationId(m) == automationId);
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-    }
-
-    private static void ClickSidebarButton(MainWindow window, string automationId)
-    {
-        Button button = Assert.Single(
-            window.LocalShellsPanel.GetVisualDescendants().OfType<Button>(),
-            b => AutomationProperties.GetAutomationId(b) == automationId);
-        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
     private static void AssertAllSessionsDisposedOnce(SpyPtySessionFactory factory)

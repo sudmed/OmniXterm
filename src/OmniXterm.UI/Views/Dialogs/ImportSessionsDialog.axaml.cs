@@ -14,6 +14,7 @@ public sealed partial class ImportSessionsDialog : Window
     public ImportSessionsDialog()
     {
         InitializeComponent();
+        Win32ModalChrome.ConfigureModal(this, canResize: true);
     }
 
     public ImportSessionsDialog(ImportSessionsViewModel viewModel)
@@ -28,8 +29,7 @@ public sealed partial class ImportSessionsDialog : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        nint hwnd = TryGetPlatformHandle()?.Handle ?? nint.Zero;
-        _ = Win32DwmInterop.TryApplyDarkTitleBar(hwnd, true);
+        _ = Win32ModalChrome.ApplyDarkTitleBar(this);
     }
 
     private void OnBrowseFileClick(object? sender, RoutedEventArgs e) =>

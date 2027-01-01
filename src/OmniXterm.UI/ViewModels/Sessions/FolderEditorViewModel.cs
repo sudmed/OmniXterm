@@ -1,10 +1,17 @@
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OmniXterm.Contracts.Sessions;
 
 namespace OmniXterm.UI.ViewModels.Sessions;
 
+public sealed record FolderColorOption(string Label, string Hex, IBrush SwatchBrush);
+
 public sealed partial class FolderEditorViewModel : ObservableObject
 {
+    public const string DefaultNewFolderName = "New folder";
+
+    private static readonly IBrush DefaultFolderSwatchBrush = new SolidColorBrush(Color.Parse("#D7A94A"));
+
     private readonly SessionFolder? _existing;
     private readonly HashSet<string> _excludedParentIds;
 
@@ -49,20 +56,46 @@ public sealed partial class FolderEditorViewModel : ObservableObject
         }
         else
         {
+            Name = DefaultNewFolderName;
             SelectedParent = AvailableParents.FirstOrDefault(p =>
                 string.Equals(p.Id, defaultParentId, StringComparison.Ordinal)) ?? AvailableParents[0];
         }
     }
 
+    public static IReadOnlyList<FolderColorOption> PresetColorOptions { get; } =
+    [
+        new("Default", string.Empty, DefaultFolderSwatchBrush),
+        new("Crimson", "#D32F2F", new SolidColorBrush(Color.Parse("#D32F2F"))),
+        new("Amber", "#E67E22", new SolidColorBrush(Color.Parse("#E67E22"))),
+        new("Gold", "#D7A94A", new SolidColorBrush(Color.Parse("#D7A94A"))),
+        new("Emerald", "#2E7D32", new SolidColorBrush(Color.Parse("#2E7D32"))),
+        new("Teal", "#00897B", new SolidColorBrush(Color.Parse("#00897B"))),
+        new("Cyan", "#00ACC1", new SolidColorBrush(Color.Parse("#00ACC1"))),
+        new("Blue", "#1976D2", new SolidColorBrush(Color.Parse("#1976D2"))),
+        new("Indigo", "#3F51B5", new SolidColorBrush(Color.Parse("#3F51B5"))),
+        new("Violet", "#8E24AA", new SolidColorBrush(Color.Parse("#8E24AA"))),
+        new("Rose", "#D81B60", new SolidColorBrush(Color.Parse("#D81B60"))),
+        new("Slate", "#607D8B", new SolidColorBrush(Color.Parse("#607D8B"))),
+    ];
+
+    public IReadOnlyList<FolderColorOption> PresetColors => PresetColorOptions;
+
     public bool IsNew => _existing is null;
 
-    public string DialogTitle => IsNew ? "New Folder" : $"Edit Folder — {_existing!.Name}";
+    public string DialogTitle => "Folder edition";
 
     public IReadOnlyList<FolderChoice> AvailableParents { get; }
+
+    public IBrush SelectedColorBrush => ResolveSwatchBrush(ColorHex);
 
     public bool HasValidationError => !string.IsNullOrWhiteSpace(ValidationError);
 
     public SessionFolder? Result { get; private set; }
+
+    public void SelectPresetColor(string? hex)
+    {
+        ColorHex = hex ?? string.Empty;
+    }
 
     public bool TryValidateAndBuild(out SessionFolder? built)
     {
@@ -83,7 +116,7 @@ public sealed partial class FolderEditorViewModel : ObservableObject
         }
 
         string trimmedColor = ColorHex.Trim();
-        if (!string.IsNullOrEmpty(trimmedColor) && !Avalonia.Media.Color.TryParse(trimmedColor, out _))
+        if (!string.IsNullOrEmpty(trimmedColor) && !Color.TryParse(trimmedColor, out _))
         {
             ValidationError = "Color must be a valid hex code such as #D32F2F.";
             return false;
@@ -122,6 +155,18 @@ public sealed partial class FolderEditorViewModel : ObservableObject
     }
 
     partial void OnValidationErrorChanged(string value) => OnPropertyChanged(nameof(HasValidationError));
+
+    partial void OnColorHexChanged(string value) => OnPropertyChanged(nameof(SelectedColorBrush));
+
+    private static IBrush ResolveSwatchBrush(string? colorHex)
+    {
+        if (!string.IsNullOrWhiteSpace(colorHex) && Color.TryParse(colorHex.Trim(), out Color parsed))
+        {
+            return new SolidColorBrush(parsed);
+        }
+
+        return DefaultFolderSwatchBrush;
+    }
 
     private static HashSet<string> CollectExcludedSubtreeIds(
         IReadOnlyList<SessionFolder> folders,
@@ -174,7 +219,7 @@ public sealed partial class FolderEditorViewModel : ObservableObject
         IReadOnlyList<SessionFolder> folders,
         HashSet<string> excludedIds)
     {
-        var choices = new List<FolderChoice>(folders.Count + 1) { new(null, "(Root)") };
+        var choices = new List<FolderChoice>(folders.Count + 1) { new(null, "User sessions (Root)") };
         foreach (SessionFolder folder in folders)
         {
             if (folder.IsReadOnly || excludedIds.Contains(folder.Id))

@@ -1,11 +1,17 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OmniXterm.Contracts.Security;
+using OmniXterm.UI.Icons;
 
 namespace OmniXterm.UI.ViewModels.Security;
 
 public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
 {
+    private static readonly ISolidColorBrush UnconfiguredStatusBrush = new SolidColorBrush(Color.Parse("#8B949E"));
+    private static readonly ISolidColorBrush LockedStatusBrush = new SolidColorBrush(Color.Parse("#D29922"));
+    private static readonly ISolidColorBrush UnlockedStatusBrush = new SolidColorBrush(Color.Parse("#3FB950"));
+
     private readonly IVaultService _vaultService;
     private readonly IDataProtector? _dataProtector;
     private bool _disposed;
@@ -56,6 +62,9 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
     private VaultSecretItemViewModel? _selectedSecret;
 
     [ObservableProperty]
+    private VaultSecretItemViewModel? _selectedSessionPassword;
+
+    [ObservableProperty]
     private string _keePassDatabasePath = string.Empty;
 
     [ObservableProperty]
@@ -63,6 +72,9 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _keePassMasterPassword = string.Empty;
+
+    [ObservableProperty]
+    private bool _isKeePassPasswordRevealed;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -84,13 +96,67 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<VaultSecretItemViewModel> Secrets { get; } = [];
 
+    public ObservableCollection<VaultSecretItemViewModel> SessionPasswords { get; } = [];
+
     public IReadOnlyList<SecretKind> AvailableSecretKinds { get; } = Enum.GetValues<SecretKind>();
 
     public bool IsCreateMode => !VaultExists;
 
     public bool IsLockedMode => VaultExists && !IsUnlocked;
 
+    public string VaultStateText => !VaultExists ? "Not created" : IsUnlocked ? "Unlocked" : "Locked";
+
+    public string VaultStatusTitle => !VaultExists
+        ? "Master password not configured"
+        : IsUnlocked
+            ? "Vault unlocked"
+            : "Vault locked";
+
+    public StreamGeometry VaultStatusIconGeometry => !VaultExists
+        ? VectorIcons.ShieldOutline
+        : IsUnlocked
+            ? VectorIcons.ShieldCheck
+            : VectorIcons.VaultLock;
+
+    public ISolidColorBrush VaultStatusBrush => !VaultExists
+        ? UnconfiguredStatusBrush
+        : IsUnlocked
+            ? UnlockedStatusBrush
+            : LockedStatusBrush;
+
+    public bool HasSelectedSecret => SelectedSecret is not null;
+
+    public bool HasSelectedSessionPassword => SelectedSessionPassword is not null;
+
+    public bool HasSecrets => Secrets.Count > 0;
+
+    public bool HasNoSecrets => Secrets.Count == 0;
+
+    public bool HasSessionPasswords => SessionPasswords.Count > 0;
+
+    public bool HasNoSessionPasswords => SessionPasswords.Count == 0;
+
+    public string SessionPasswordsEmptyHint => !VaultExists
+        ? "Master password is not configured.\nClick 'Set Master Password...' above or 'New...' to configure the vault."
+        : !IsUnlocked
+            ? "Vault is locked.\nEnter your master password above to view saved session passwords."
+            : "No saved session passwords.\nClick 'New...' to save a session password.";
+
+    public string CredentialsEmptyHint => !VaultExists
+        ? "Master password is not configured.\nClick 'Set Master Password...' above or 'New...' to configure the vault."
+        : !IsUnlocked
+            ? "Vault is locked.\nEnter your master password above to view saved credentials."
+            : "No saved credentials.\nClick 'New...' to add a credential or 'Import .kdbx...' to import from KeePass.";
+
+    public char KeePassPasswordMaskChar => IsKeePassPasswordRevealed ? '\0' : '●';
+
+    public StreamGeometry KeePassRevealIconGeometry => IsKeePassPasswordRevealed ? VectorIcons.EyeClosed : VectorIcons.EyeOpen;
+
+    public void ToggleKeePassPasswordReveal() => IsKeePassPasswordRevealed = !IsKeePassPasswordRevealed;
+
     public bool IsQuickUnlockSupported => _dataProtector?.IsSupported ?? false;
+
+    public bool CanToggleQuickUnlock => IsUnlocked && IsQuickUnlockSupported && !IsBusy;
 
     public bool CanTryQuickUnlock => IsLockedMode && IsQuickUnlockEnabled && IsQuickUnlockSupported;
 
@@ -299,6 +365,18 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
 
+    partial void OnSelectedSecretChanged(VaultSecretItemViewModel? value) => OnPropertyChanged(nameof(HasSelectedSecret));
+
+    partial void OnSelectedSessionPasswordChanged(VaultSecretItemViewModel? value) => OnPropertyChanged(nameof(HasSelectedSessionPassword));
+
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanToggleQuickUnlock));
+
+    partial void OnIsKeePassPasswordRevealedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(KeePassPasswordMaskChar));
+        OnPropertyChanged(nameof(KeePassRevealIconGeometry));
+    }
+
     private void ClearMessages()
     {
         ErrorMessage = string.Empty;
@@ -312,6 +390,13 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
         IsQuickUnlockEnabled = _vaultService.IsQuickUnlockEnabled;
         OnPropertyChanged(nameof(IsCreateMode));
         OnPropertyChanged(nameof(IsLockedMode));
+        OnPropertyChanged(nameof(VaultStateText));
+        OnPropertyChanged(nameof(VaultStatusTitle));
+        OnPropertyChanged(nameof(VaultStatusIconGeometry));
+        OnPropertyChanged(nameof(VaultStatusBrush));
+        OnPropertyChanged(nameof(CanToggleQuickUnlock));
         OnPropertyChanged(nameof(CanTryQuickUnlock));
+        OnPropertyChanged(nameof(SessionPasswordsEmptyHint));
+        OnPropertyChanged(nameof(CredentialsEmptyHint));
     }
 }

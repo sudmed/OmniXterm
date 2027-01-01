@@ -2,6 +2,7 @@ using System.Reflection;
 using NetArchTest.Rules;
 using OmniXterm.Contracts;
 using OmniXterm.Core;
+using OmniXterm.Protocols.Ssh;
 using OmniXterm.Terminal.Core;
 using Xunit;
 
@@ -38,6 +39,7 @@ public sealed class ArchitectureTests
                 "Avalonia",
                 "OmniXterm.Core",
                 "OmniXterm.Terminal.Core",
+                "OmniXterm.Protocols.Ssh",
                 "OmniXterm.UI",
                 "CommunityToolkit")
             .GetResult();
@@ -73,6 +75,21 @@ public sealed class ArchitectureTests
 
         Assert.True(archResult.IsSuccessful, FormatFailures(archResult));
         AssertNoForbiddenAssemblyReferences(terminalAssembly, forbidden);
+    }
+
+    [Fact]
+    public void ProtocolsSsh_Should_Not_Depend_On_Avalonia_Or_UI()
+    {
+        Assembly sshAssembly = typeof(SshProtocolModule).Assembly;
+        string[] forbidden = [.. ForbiddenUiNamespaces];
+
+        TestResult archResult = Types.InAssembly(sshAssembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(forbidden)
+            .GetResult();
+
+        Assert.True(archResult.IsSuccessful, FormatFailures(archResult));
+        AssertNoForbiddenAssemblyReferences(sshAssembly, forbidden);
     }
 
     private static bool IsAllowedCoreRuntimeAssembly(string assemblyName)

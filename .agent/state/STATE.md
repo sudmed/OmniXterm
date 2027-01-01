@@ -1,10 +1,10 @@
 # OmniXterm Delivery State
 
 - **Project:** OmniXterm (Windows 10 build 19041+ / Windows 11 x64)
-- **Current Milestone:** M2 (M1 completed)
+- **Current Milestone:** M3 (M1 & M2 completed)
 - **Active Task:** none
-- **Last Completed Task:** M2-05b
-- **Last Green Main Commit:** `b091c6c`
+- **Last Completed Task:** M3-00 (with M2 Live-Acceptance UX Overhaul & Plain-Logger Line Buffer Fix)
+- **Last Green Main Commit:** `a80e2cc`
 - **Known Risks / Blockers:** none
 
 ## Completed Task Log
@@ -30,3 +30,4 @@
 - **M2-04** (`feat/m2-04-ssh-config-and-importers`): Implemented OpenSSH `~/.ssh/config` parser (`Include` globs, `Match` without executing `Match exec`, `ProxyJump`, `ProxyCommand` SHA-256 consent in gitignored `local-trust.json`, and debounced `FileSystemWatcher`) plus safe-by-default importers for `.mxtsessions`, PuTTY `.reg` (UTF-16LE BOM, UTF-8, CP1251 REGEDIT4 byte-level `%XX` Cyrillic decoding), `.rdp`, Ansible INI/YAML, and CSV/JSON. Stripped plaintext passwords and startup autocommands into `ImportResult.Warnings` and serialized benchmark tests under `SerialPerformanceBenchmarksCollection`, verified with 732/732 unit tests green.
 - **M2-05a** (`feat/m2-05a-composition-root-session-tree-vault-ui`): Introduced shared `AppCompositionRoot` used identically by `App.axaml.cs` and `OmniXterm.UiTests` to wire `MainWindow`, sessions repository/inheritance/search, OpenSSH watcher, importers, and Vault services. Built virtualized `SessionTreeView` (nested folders, tags, color badges, favorites, recents, instant fuzzy filter, Quick Connect), `SessionEditorWindow`, `FolderEditorWindow`, `ImportSessionsDialog`, and `VaultDialog` (lock/unlock, secret CRUD, KDBX v4 import) using Avalonia compiled bindings, verified with 750/750 tests green.
 - **M2-05b** (`feat/m2-05b-session-logger-uia-vt-osc-v2`): Completed Milestone M2 with automatic `Plain`/`ANSI`/`HTML` session logging (`SecretRedactingSessionLogger`, templated path resolver, `PolicyService` forced-directory enforcement, and zero-canary-leak redaction). Added `TerminalControlAutomationPeer` for Windows UIA inspection/E2E verification, plus VT/OSC v2 invariants (DEC `?2026` synchronized output, sanitized OSC 0/2 titles, OSC 8 `https`/`http`/`mailto` scheme allowlist, and OSC 133/633 semantic prompt tracking with copy last 1..N command outputs), verified across 832/832 unit, UI, and E2E tests.
+- **M3-00 + M2 UX Overhaul** (`chore/m2-ux-overhaul-and-m3-scaffold`): Delivered high-contrast opaque terminal selection (`#E0E5EC`/`#0E1116` dark, `#1B2430`/`#F8FAFC` light), universal Win32 dark modal chrome (`DWMWA_USE_IMMERSIVE_DARK_MODE=20`), compact 21px classic session tree with 32px left activity rail, workspace Home empty-state, compact `Folder edition` color-swatch dialog, tabular `Passwords & Credentials` Vault dialog with reveal-eye sub-dialog, and `Plain` logger ConPTY/PSReadLine virtual line-buffer deduplication. Locked zero-dependency M3 contracts, created pure `net10.0` `OmniXterm.Protocols.Ssh` referencing `SSH.NET 2026.0.1` across all 10 `packages.lock.json` lockfiles, updated Docker `sshd_config` (`AllowAgentForwarding yes`), and incremented `# GOVERNANCE_EPOCH: 2`.

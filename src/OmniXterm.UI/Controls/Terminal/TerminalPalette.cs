@@ -18,7 +18,17 @@ public sealed class TerminalPalette
 
     public Color CursorForegroundColor { get; init; } = Color.FromRgb(0x1E, 0x1E, 0x1E);
 
-    public Color SelectionColor { get; init; } = Color.FromArgb(0x78, 0x26, 0x4F, 0x78);
+    public Color SelectionBackground { get; init; } = Color.FromRgb(0xE0, 0xE5, 0xEC);
+
+    public Color SelectionForeground { get; init; } = Color.FromRgb(0x0E, 0x11, 0x16);
+
+    public Color LightSelectionBackground { get; init; } = Color.FromRgb(0x1B, 0x24, 0x30);
+
+    public Color LightSelectionForeground { get; init; } = Color.FromRgb(0xF8, 0xFA, 0xFC);
+
+    public Color SelectionColor => IsDarkTheme ? SelectionBackground : LightSelectionBackground;
+
+    public bool IsDarkTheme => ComputeRelativeLuminance(DefaultBackground) < 0.5;
 
     public Color SearchMatchColor { get; init; } = Color.FromArgb(0x70, 0xD1, 0x9A, 0x66);
 
@@ -91,10 +101,41 @@ public sealed class TerminalPalette
         }
     }
 
+    public void ResolveSelectionColors(out Color background, out Color foreground)
+    {
+        if (IsDarkTheme)
+        {
+            background = Color.FromArgb(0xFF, SelectionBackground.R, SelectionBackground.G, SelectionBackground.B);
+            foreground = Color.FromArgb(0xFF, SelectionForeground.R, SelectionForeground.G, SelectionForeground.B);
+        }
+        else
+        {
+            background = Color.FromArgb(0xFF, LightSelectionBackground.R, LightSelectionBackground.G, LightSelectionBackground.B);
+            foreground = Color.FromArgb(0xFF, LightSelectionForeground.R, LightSelectionForeground.G, LightSelectionForeground.B);
+        }
+    }
+
     public static Color ToAvaloniaColor(uint rgba)
     {
         TerminalColor color = TerminalColor.FromRgba(rgba);
         return Color.FromArgb(color.A, color.R, color.G, color.B);
+    }
+
+    public static double ComputeRelativeLuminance(Color color)
+    {
+        double r = LinearizeSrgbChannel(color.R / 255.0);
+        double g = LinearizeSrgbChannel(color.G / 255.0);
+        double b = LinearizeSrgbChannel(color.B / 255.0);
+        return (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
+    }
+
+    public static double ComputeWcagContrastRatio(Color first, Color second)
+    {
+        double l1 = ComputeRelativeLuminance(first);
+        double l2 = ComputeRelativeLuminance(second);
+        double lighter = Math.Max(l1, l2);
+        double darker = Math.Min(l1, l2);
+        return (lighter + 0.05) / (darker + 0.05);
     }
 
     private static Color BlendDim(Color foreground, Color background)
@@ -105,8 +146,10 @@ public sealed class TerminalPalette
         return Color.FromArgb(foreground.A, r, g, b);
     }
 
-    private static double ComputeRelativeLuminance(Color color)
+    private static double LinearizeSrgbChannel(double channel)
     {
-        return ((0.2126 * color.R) + (0.7152 * color.G) + (0.0722 * color.B)) / 255.0;
+        return channel <= 0.04045
+            ? channel / 12.92
+            : Math.Pow((channel + 0.055) / 1.055, 2.4);
     }
 }

@@ -85,6 +85,11 @@ public sealed partial class MainWindow
         if (tab?.ActiveTerminalHost is { } host)
         {
             _lastActiveTerminalHost = host;
+            SetHomeViewVisible(false);
+        }
+        else if (WorkspaceHost.Tabs.Count == 0)
+        {
+            SetHomeViewVisible(true);
         }
     }
 
@@ -116,7 +121,7 @@ public sealed partial class MainWindow
     {
         if (!_isShutdownInProgress && !_isShutdownComplete)
         {
-            Close();
+            SetHomeViewVisible(true);
         }
     }
 

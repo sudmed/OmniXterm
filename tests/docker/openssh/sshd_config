@@ -9,6 +9,7 @@ UsePAM yes
 PubkeyAuthentication yes
 AuthorizedKeysFile .ssh/authorized_keys
 AllowTcpForwarding yes
+AllowAgentForwarding yes
 GatewayPorts yes
 X11Forwarding yes
 X11UseLocalhost no

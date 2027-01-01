@@ -13,7 +13,7 @@ public sealed partial class TerminalControl : Control
     private static readonly TimeSpan RedrawCoalesceInterval = TimeSpan.FromMilliseconds(16);
     private static readonly TimeSpan CursorBlinkInterval = TimeSpan.FromMilliseconds(530);
 
-    private readonly TerminalPalette _palette = new();
+    private TerminalPalette _palette = new();
     private readonly TerminalTextShaper _textShaper = new();
     private readonly TerminalSelectionModel _selection = new();
     private readonly DispatcherTimer _redrawTimer;
@@ -112,6 +112,16 @@ public sealed partial class TerminalControl : Control
         {
             _dpiScaleOverride = value;
             UpdateMetrics();
+            InvalidateVisual();
+        }
+    }
+
+    public TerminalPalette Palette
+    {
+        get => _palette;
+        set
+        {
+            _palette = value ?? new TerminalPalette();
             InvalidateVisual();
         }
     }

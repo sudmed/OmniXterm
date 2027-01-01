@@ -16,5 +16,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OmniXterm.Contracts\OmniXterm.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\OmniXterm.Protocols.Ssh\OmniXterm.Protocols.Ssh.csproj" />
   </ItemGroup>
 </Project>

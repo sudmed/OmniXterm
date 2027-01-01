@@ -1,3 +1,4 @@
+using OmniXterm.Contracts.Protocols;
 using OmniXterm.Contracts.Sessions;
 using OmniXterm.Core.Sessions;
 
@@ -5,6 +6,9 @@ namespace OmniXterm.UI.ViewModels.Sessions;
 
 internal static class SessionTreeProjectionBuilder
 {
+    public const string UserSessionsRootId = "__root_user_sessions";
+    public const string LocalShellsFolderId = "__root_local_shells";
+
     private const int MaxFuzzySearchNodes = 250;
 
     public static SessionTreeSnapshot MergeWithOpenSsh(
@@ -44,13 +48,15 @@ internal static class SessionTreeProjectionBuilder
         ISessionSearchService searchService,
         SessionTreeFilterMode filterMode,
         string? searchQuery,
-        IReadOnlySet<string> expandedFolderIds)
+        IReadOnlySet<string> expandedFolderIds,
+        IReadOnlyList<LocalShellInfo>? localShells = null,
+        LocalShellInfo? defaultLocalShell = null)
     {
         Dictionary<string, FolderMeta> folderMeta = BuildFolderMetadata(snapshot.Folders);
 
         if (!string.IsNullOrWhiteSpace(searchQuery))
         {
-            return BuildSearchResults(snapshot, searchService, searchQuery, folderMeta);
+            return BuildSearchResults(snapshot, searchService, searchQuery, folderMeta, localShells, defaultLocalShell);
         }
 
         return filterMode switch
@@ -59,8 +65,49 @@ internal static class SessionTreeProjectionBuilder
                 SessionTreeOperations.GetFavorites(snapshot), folderMeta),
             SessionTreeFilterMode.Recent => BuildFlatList(
                 SessionTreeOperations.GetRecentSessions(snapshot), folderMeta),
-            _ => BuildHierarchy(snapshot, folderMeta, expandedFolderIds),
+            _ => BuildHierarchy(snapshot, folderMeta, expandedFolderIds, localShells, defaultLocalShell),
         };
+    }
+
+    public static IReadOnlyList<SessionTreeNodeViewModel> BuildRecentNodes(
+        SessionTreeSnapshot snapshot,
+        string? filterQuery = null,
+        int maxItems = 12)
+    {
+        Dictionary<string, FolderMeta> folderMeta = BuildFolderMetadata(snapshot.Folders);
+        IReadOnlyList<SessionDefinition> source = SessionTreeOperations.GetRecentSessions(snapshot);
+        if (source.Count == 0)
+        {
+            source = snapshot.Sessions;
+        }
+
+        string trimmed = filterQuery?.Trim() ?? string.Empty;
+        var result = new List<SessionTreeNodeViewModel>(Math.Min(maxItems, source.Count));
+        for (int i = 0; i < source.Count && result.Count < maxItems; i++)
+        {
+            SessionDefinition session = source[i];
+            if (!string.IsNullOrEmpty(trimmed) &&
+                !session.Name.Contains(trimmed, StringComparison.OrdinalIgnoreCase) &&
+                !session.Host.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            FolderMeta? meta = session.FolderId is not null &&
+                folderMeta.TryGetValue(session.FolderId, out FolderMeta? found)
+                ? found
+                : null;
+            string badge = ResolveEnvironmentBadge(session.Overrides?.Tags, meta?.EnvironmentBadge);
+            result.Add(SessionTreeNodeViewModel.CreateSessionNode(
+                session,
+                depth: 0,
+                inheritedColorHex: ResolveSessionColor(session, meta?.EffectiveColorHex),
+                environmentBadge: badge,
+                folderPath: meta?.Path ?? string.Empty,
+                showFolderPathInSubtitle: true));
+        }
+
+        return result;
     }
 
     public static string ResolveEnvironmentBadge(IReadOnlyList<string>? tags, string? inheritedBadge = null)
@@ -98,10 +145,12 @@ internal static class SessionTreeProjectionBuilder
         SessionTreeSnapshot snapshot,
         ISessionSearchService searchService,
         string query,
-        Dictionary<string, FolderMeta> folderMeta)
+        Dictionary<string, FolderMeta> folderMeta,
+        IReadOnlyList<LocalShellInfo>? localShells,
+        LocalShellInfo? defaultLocalShell)
     {
         IReadOnlyList<SessionSearchHit> hits = searchService.FuzzySearch(snapshot, query, MaxFuzzySearchNodes);
-        var result = new List<SessionTreeNodeViewModel>(hits.Count);
+        var result = new List<SessionTreeNodeViewModel>(hits.Count + (localShells?.Count ?? 0));
         for (int i = 0; i < hits.Count; i++)
         {
             SessionSearchHit hit = hits[i];
@@ -117,6 +166,22 @@ internal static class SessionTreeProjectionBuilder
                 environmentBadge: badge,
                 folderPath: hit.FolderPath,
                 showFolderPathInSubtitle: true));
+        }
+
+        if (localShells is { Count: > 0 })
+        {
+            string trimmed = query.Trim();
+            for (int i = 0; i < localShells.Count; i++)
+            {
+                LocalShellInfo shell = localShells[i];
+                if (shell.DisplayName.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
+                    shell.Id.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    bool isDefault = defaultLocalShell is not null &&
+                        string.Equals(defaultLocalShell.Id, shell.Id, StringComparison.Ordinal);
+                    result.Add(SessionTreeNodeViewModel.CreateLocalShellNode(shell, depth: 0, isDefault));
+                }
+            }
         }
 
         return result;
@@ -150,7 +215,9 @@ internal static class SessionTreeProjectionBuilder
     private static IReadOnlyList<SessionTreeNodeViewModel> BuildHierarchy(
         SessionTreeSnapshot snapshot,
         Dictionary<string, FolderMeta> folderMeta,
-        IReadOnlySet<string> expandedFolderIds)
+        IReadOnlySet<string> expandedFolderIds,
+        IReadOnlyList<LocalShellInfo>? localShells,
+        LocalShellInfo? defaultLocalShell)
     {
         var folderSet = new HashSet<string>(snapshot.Folders.Select(static f => f.Id), StringComparer.Ordinal);
         (List<SessionFolder> rootFolders, Dictionary<string, List<SessionFolder>> childFolders) =
@@ -158,15 +225,69 @@ internal static class SessionTreeProjectionBuilder
         (List<SessionDefinition> rootSessions, Dictionary<string, List<SessionDefinition>> folderSessions) =
             IndexByParent(snapshot.Sessions, folderSet, static s => s.FolderId);
 
+        var userRootFolders = new List<SessionFolder>(rootFolders.Count);
+        var readOnlyRootFolders = new List<SessionFolder>();
+        for (int i = 0; i < rootFolders.Count; i++)
+        {
+            if (rootFolders[i].IsReadOnly)
+            {
+                readOnlyRootFolders.Add(rootFolders[i]);
+            }
+            else
+            {
+                userRootFolders.Add(rootFolders[i]);
+            }
+        }
+
+        var output = new List<SessionTreeNodeViewModel>(
+            snapshot.Folders.Count + snapshot.Sessions.Count + (localShells?.Count ?? 0) + 2);
         var ctx = new HierarchyContext(
             childFolders,
             folderSessions,
             folderMeta,
             expandedFolderIds,
             new HashSet<string>(StringComparer.Ordinal),
-            new List<SessionTreeNodeViewModel>(snapshot.Folders.Count + snapshot.Sessions.Count));
-        AppendLevel(rootFolders, rootSessions, depth: 0, ctx);
-        return ctx.Output;
+            output);
+
+        bool userRootExpanded = expandedFolderIds.Contains(UserSessionsRootId);
+        output.Add(SessionTreeNodeViewModel.CreateVirtualRootFolder(
+            UserSessionsRootId,
+            "User sessions",
+            SessionTreeNodeKind.UserSessionsRoot,
+            userRootExpanded));
+
+        if (userRootExpanded)
+        {
+            AppendLevel(userRootFolders, rootSessions, depth: 1, ctx);
+        }
+
+        if (localShells is { Count: > 0 })
+        {
+            bool localExpanded = expandedFolderIds.Contains(LocalShellsFolderId);
+            output.Add(SessionTreeNodeViewModel.CreateVirtualRootFolder(
+                LocalShellsFolderId,
+                "Local shells",
+                SessionTreeNodeKind.LocalShellsRoot,
+                localExpanded));
+
+            if (localExpanded)
+            {
+                for (int i = 0; i < localShells.Count; i++)
+                {
+                    LocalShellInfo shell = localShells[i];
+                    bool isDefault = defaultLocalShell is not null &&
+                        string.Equals(defaultLocalShell.Id, shell.Id, StringComparison.Ordinal);
+                    output.Add(SessionTreeNodeViewModel.CreateLocalShellNode(shell, depth: 1, isDefault));
+                }
+            }
+        }
+
+        if (readOnlyRootFolders.Count > 0)
+        {
+            AppendLevel(readOnlyRootFolders, EmptySessions, depth: 0, ctx);
+        }
+
+        return output;
     }
 
     private static (List<T> Roots, Dictionary<string, List<T>> ByParent) IndexByParent<T>(
@@ -214,12 +335,11 @@ internal static class SessionTreeProjectionBuilder
 
             bool hasSubFolders = ctx.ChildFolders.TryGetValue(folder.Id, out List<SessionFolder>? subFolders);
             bool hasSessions = ctx.FolderSessions.TryGetValue(folder.Id, out List<SessionDefinition>? subSessions);
-            int childCount = (hasSubFolders ? subFolders!.Count : 0) + (hasSessions ? subSessions!.Count : 0);
             bool isExpanded = ctx.ExpandedFolderIds.Contains(folder.Id);
             FolderMeta meta = ctx.FolderMeta[folder.Id];
 
             ctx.Output.Add(SessionTreeNodeViewModel.CreateFolderNode(
-                folder, depth, isExpanded, childCount, meta.EnvironmentBadge, meta.Path));
+                folder, depth, isExpanded, meta.EnvironmentBadge, meta.Path));
 
             if (isExpanded)
             {

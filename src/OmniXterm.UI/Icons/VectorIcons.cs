@@ -32,6 +32,27 @@ public static class VectorIcons
     public static StreamGeometry VaultLock { get; } = StreamGeometry.Parse(
         "M5,7 L5,5 C5,3.3 6.3,2 8,2 C9.7,2 11,3.3 11,5 L11,7 L12.5,7 C13.3,7 14,7.7 14,8.5 L14,13 C14,13.8 13.3,14.5 12.5,14.5 L3.5,14.5 C2.7,14.5 2,13.8 2,13 L2,8.5 C2,7.7 2.7,7 3.5,7 Z M6.5,7 L9.5,7 L9.5,5 C9.5,4.2 8.8,3.5 8,3.5 C7.2,3.5 6.5,4.2 6.5,5 Z");
 
+    public static StreamGeometry ShieldOutline { get; } = StreamGeometry.Parse(
+        "M8,1.5 L13.5,3.8 L13.5,7.8 C13.5,11.1 11.1,13.7 8,14.7 C4.9,13.7 2.5,11.1 2.5,7.8 L2.5,3.8 Z M8,3.1 L4,4.8 L4,7.8 C4,10.3 5.7,12.3 8,13.1 C10.3,12.3 12,10.3 12,7.8 L12,4.8 Z");
+
+    public static StreamGeometry ShieldCheck { get; } = StreamGeometry.Parse(
+        "M8,1.5 L13.5,3.8 L13.5,7.8 C13.5,11.1 11.1,13.7 8,14.7 C4.9,13.7 2.5,11.1 2.5,7.8 L2.5,3.8 Z M7.1,10.6 L11.3,6.4 L10.2,5.3 L7.1,8.4 L5.7,7 L4.6,8.1 Z");
+
+    public static StreamGeometry Plus { get; } = StreamGeometry.Parse(
+        "M7.25,2.5 L8.75,2.5 L8.75,7.25 L13.5,7.25 L13.5,8.75 L8.75,8.75 L8.75,13.5 L7.25,13.5 L7.25,8.75 L2.5,8.75 L2.5,7.25 L7.25,7.25 Z");
+
+    public static StreamGeometry EditPencil { get; } = StreamGeometry.Parse(
+        "M11.6,2.1 L13.9,4.4 L5.4,12.9 L2.2,13.8 L3.1,10.6 Z M10.5,3.2 L4.3,9.4 L4.1,10.9 L5.6,10.7 L11.8,4.5 Z");
+
+    public static StreamGeometry TrashDelete { get; } = StreamGeometry.Parse(
+        "M5.5,2 L10.5,2 L11,3.5 L13.5,3.5 L13.5,5 L2.5,5 L2.5,3.5 L5,3.5 Z M3.8,6 L12.2,6 L11.5,13.5 C11.4,14.1 10.9,14.5 10.3,14.5 L5.7,14.5 C5.1,14.5 4.6,14.1 4.5,13.5 Z M6.2,7.5 L6.5,12.5 L7.5,12.5 L7.2,7.5 Z M8.8,7.5 L8.5,12.5 L9.5,12.5 L9.8,7.5 Z");
+
+    public static StreamGeometry ClearAll { get; } = StreamGeometry.Parse(
+        "M2,3.5 L11.5,3.5 L11.5,5 L2,5 Z M2,7.2 L9.5,7.2 L9.5,8.7 L2,8.7 Z M2,11 L7.5,11 L7.5,12.5 L2,12.5 Z M10.5,9.2 L12,10.7 L13.5,9.2 L14.5,10.2 L13,11.7 L14.5,13.2 L13.5,14.2 L12,12.7 L10.5,14.2 L9.5,13.2 L11,11.7 L9.5,10.2 Z");
+
+    public static StreamGeometry ImportFile { get; } = StreamGeometry.Parse(
+        "M7.25,2 L8.75,2 L8.75,8.4 L11.1,6.1 L12.1,7.1 L8,11.2 L3.9,7.1 L4.9,6.1 L7.25,8.4 Z M2.5,11 L4,11 L4,13 L12,13 L12,11 L13.5,11 L13.5,14.5 L2.5,14.5 Z");
+
     public static StreamGeometry ProtocolSsh { get; } = StreamGeometry.Parse(
         "M1.5,3 C1.5,2.2 2.2,1.5 3,1.5 L13,1.5 C13.8,1.5 14.5,2.2 14.5,3 L14.5,13 C14.5,13.8 13.8,14.5 13,14.5 L3,14.5 C2.2,14.5 1.5,13.8 1.5,13 Z M4.2,5.3 L7.2,8 L4.2,10.7 L5.2,11.7 L9.2,8 L5.2,4.3 Z M8.5,10.5 L12,10.5 L12,11.8 L8.5,11.8 Z");
 

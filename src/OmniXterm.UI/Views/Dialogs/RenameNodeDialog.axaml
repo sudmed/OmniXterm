@@ -3,53 +3,48 @@
         xmlns:vm="using:OmniXterm.UI.ViewModels.Sessions"
         x:Class="OmniXterm.UI.Views.Dialogs.RenameNodeDialog"
         x:DataType="vm:RenameNodeViewModel"
+        Classes="desktop-dialog"
         Title="{Binding DialogTitle}"
         Width="360"
         SizeToContent="Height"
         CanResize="False"
         CanMinimize="False"
         CanMaximize="False"
-        WindowStartupLocation="CenterOwner"
-        Background="#1E1E1E"
-        Foreground="#E6E6E6">
-  <StackPanel Margin="14" Spacing="10">
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="14,12,14,12" Spacing="10">
     <StackPanel Spacing="4">
-      <TextBlock Text="{Binding PromptLabel}" FontSize="12" Foreground="#CCCCCC" />
+      <TextBlock Text="{Binding PromptLabel}" FontSize="12" Foreground="#C9D1D9" />
       <TextBox x:Name="RenameTextBox"
                AutomationProperties.AutomationId="RenameTextBox"
-               Text="{Binding Name}"
-               FontSize="12" />
+               Text="{Binding Name}" />
     </StackPanel>
 
     <Border IsVisible="{Binding HasValidationError}"
-            Background="#4B1818"
-            BorderBrush="#E53935"
+            Background="#3B1518"
+            BorderBrush="#F85149"
             BorderThickness="1"
             CornerRadius="3"
-            Padding="6,4">
+            Padding="8,5">
       <TextBlock Text="{Binding ValidationError}"
                  FontSize="11"
-                 Foreground="#FFCDD2" />
+                 Foreground="#FFD8D6" />
     </Border>
+
+    <Border Height="1" Background="#30363D" Margin="0,2,0,0" />
 
     <StackPanel Orientation="Horizontal"
                 HorizontalAlignment="Right"
                 Spacing="8">
       <Button Content="Cancel"
               IsCancel="True"
-              MinWidth="76"
-              Padding="12,5"
-              FontSize="12"
+              MinWidth="80"
               Click="OnCancelClick" />
       <Button x:Name="ConfirmRenameButton"
               AutomationProperties.AutomationId="ConfirmRenameButton"
+              Classes="primary"
               Content="OK"
               IsDefault="True"
-              MinWidth="76"
-              Padding="12,5"
-              FontSize="12"
-              Background="#0E639C"
-              Foreground="#FFFFFF"
+              MinWidth="80"
               Click="OnOkClick" />
     </StackPanel>
   </StackPanel>

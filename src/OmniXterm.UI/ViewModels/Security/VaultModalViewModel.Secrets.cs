@@ -76,7 +76,7 @@ public sealed partial class VaultModalViewModel
         SelectedSecret = null;
         SelectedSessionPassword = null;
         SyncVaultFlags();
-        OnPropertyChanged(nameof(HasSessionPasswords));
+        NotifyCollectionStateChanged();
         StatusMessage = "Vault locked and keys zeroed in memory.";
     }
 
@@ -120,6 +120,7 @@ public sealed partial class VaultModalViewModel
 
             await RefreshSecretsAsync(ct).ConfigureAwait(true);
             SelectedSecret = Secrets.FirstOrDefault(s => string.Equals(s.Id, resolvedId, StringComparison.Ordinal));
+            SelectedSessionPassword = SessionPasswords.FirstOrDefault(s => string.Equals(s.Id, resolvedId, StringComparison.Ordinal));
             StatusMessage = $"Saved credential '{trimmedName}'.";
             return true;
         }
@@ -312,7 +313,7 @@ public sealed partial class VaultModalViewModel
         SessionPasswords.Clear();
         if (!_vaultService.IsUnlocked)
         {
-            OnPropertyChanged(nameof(HasSessionPasswords));
+            NotifyCollectionStateChanged();
             return;
         }
 
@@ -327,6 +328,14 @@ public sealed partial class VaultModalViewModel
             }
         }
 
+        NotifyCollectionStateChanged();
+    }
+
+    private void NotifyCollectionStateChanged()
+    {
+        OnPropertyChanged(nameof(HasSecrets));
+        OnPropertyChanged(nameof(HasNoSecrets));
         OnPropertyChanged(nameof(HasSessionPasswords));
+        OnPropertyChanged(nameof(HasNoSessionPasswords));
     }
 }

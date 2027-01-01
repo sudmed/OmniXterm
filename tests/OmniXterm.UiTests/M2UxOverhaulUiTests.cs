@@ -97,7 +97,9 @@ public sealed class M2UxOverhaulUiTests
         try
         {
             var folderDialog = new FolderEditorWindow(new FolderEditorViewModel(Array.Empty<SessionFolder>()));
-            var vaultDialog = new VaultDialog(root.CreateVaultModalViewModel());
+            VaultModalViewModel vaultVm = root.CreateVaultModalViewModel();
+            var vaultDialog = new VaultDialog(vaultVm);
+            var masterPasswordDialog = new MasterPasswordDialog(new MasterPasswordDialogViewModel(vaultVm, isChangeMode: false));
             var credDialog = new CredentialEditorDialog(new CredentialEditorViewModel());
             var keepassDialog = new KeePassImportDialog(root.CreateVaultModalViewModel());
             var renameDialog = new RenameNodeDialog(new RenameNodeViewModel("Folder", "Ops"));
@@ -111,6 +113,7 @@ public sealed class M2UxOverhaulUiTests
             [
                 folderDialog,
                 vaultDialog,
+                masterPasswordDialog,
                 credDialog,
                 keepassDialog,
                 renameDialog,
@@ -124,10 +127,12 @@ public sealed class M2UxOverhaulUiTests
                 Assert.False(modal.CanMinimize, $"{modal.GetType().Name} must set CanMinimize = false.");
                 Assert.False(modal.CanMaximize, $"{modal.GetType().Name} must set CanMaximize = false.");
                 Assert.Equal(WindowStartupLocation.CenterOwner, modal.WindowStartupLocation);
+                Assert.True(modal.Classes.Contains("desktop-dialog"), $"{modal.GetType().Name} must apply desktop-dialog class.");
             }
 
             Assert.False(folderDialog.CanResize);
             Assert.False(vaultDialog.CanResize);
+            Assert.False(masterPasswordDialog.CanResize);
             Assert.False(credDialog.CanResize);
             Assert.False(renameDialog.CanResize);
         }
@@ -262,6 +267,140 @@ public sealed class M2UxOverhaulUiTests
             Assert.NotNull(kept);
             Assert.Equal("Tok2!", Encoding.UTF8.GetString(kept!.SecretBytes));
             vaultVm.Dispose();
+        }
+        finally
+        {
+            TryDeleteTempDirectory(tempDir);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Global_TabItem_And_VaultDialog_Enforce_Compact_Desktop_TwoTab_Layout_And_MasterPassword_Flow()
+    {
+        using AppCompositionRoot root = CreateIsolatedCompositionRoot(out string tempDir);
+        try
+        {
+            // Global Fluent 24px TabItemHeaderFontSize override
+            Assert.NotNull(Application.Current);
+            Assert.True(Application.Current!.TryFindResource("TabItemHeaderFontSize", out object? tabFontResource));
+            Assert.Equal(12.0, Assert.IsType<double>(tabFontResource));
+
+            VaultModalViewModel vaultVm = root.CreateVaultModalViewModel();
+            var dialog = new VaultDialog(vaultVm);
+            dialog.Show();
+            FlushUi();
+            try
+            {
+                Assert.Equal(640, dialog.Width);
+                Assert.Equal(450, dialog.Height);
+                Assert.False(dialog.CanResize);
+
+                Border headerCard = Assert.IsType<Border>(dialog.FindControl<Border>("MasterPasswordHeaderCard"));
+                Assert.True(headerCard.IsVisible);
+
+                TextBlock statusTitle = Assert.IsType<TextBlock>(dialog.FindControl<TextBlock>("VaultStatusTitleText"));
+                Assert.Equal("Master password not configured", statusTitle.Text);
+
+                Button setMasterBtn = Assert.IsType<Button>(dialog.FindControl<Button>("SetMasterPasswordButton"));
+                Assert.True(setMasterBtn.IsVisible);
+
+                // Strictly 2 compact desktop tabs — no 3rd Master Password & Security tab
+                TabControl tabs = Assert.IsType<TabControl>(dialog.FindControl<TabControl>("VaultTabControl"));
+                Assert.True(tabs.IsVisible);
+                TabItem[] tabItems = tabs.Items.OfType<TabItem>().ToArray();
+                Assert.Equal(2, tabItems.Length);
+                Assert.Equal("Session passwords", tabItems[0].Header?.ToString());
+                Assert.Equal("Credentials", tabItems[1].Header?.ToString());
+
+                foreach (TabItem tab in tabItems)
+                {
+                    Assert.Equal(12.0, tab.FontSize);
+                    Assert.Equal(FontWeight.SemiBold, tab.FontWeight);
+                    Assert.Equal(28.0, tab.MinHeight);
+                    Assert.Equal(new Thickness(12, 5), tab.Padding);
+                    Assert.Equal(new Thickness(1), tab.BorderThickness);
+                    Assert.True(tab.Bounds.Height <= 36.0, $"TabItem height should be compact, got {tab.Bounds.Height}.");
+                }
+
+                // Zero multi-line tab wrapping
+                Assert.True(
+                    Math.Abs(tabItems[0].Bounds.Y - tabItems[1].Bounds.Y) < 1.0,
+                    $"Tabs wrapped onto multiple lines: Y0={tabItems[0].Bounds.Y}, Y1={tabItems[1].Bounds.Y}.");
+
+                // Action buttons stay enabled with guidance flow when unconfigured
+                Assert.True(Assert.IsType<Button>(dialog.FindControl<Button>("NewSessionPasswordButton")).IsEnabled);
+                Assert.True(Assert.IsType<Button>(dialog.FindControl<Button>("NewCredentialButton")).IsEnabled);
+                Assert.True(Assert.IsType<Button>(dialog.FindControl<Button>("ImportKeePassButton")).IsEnabled);
+                Assert.True(Assert.IsType<TextBlock>(dialog.FindControl<TextBlock>("SessionPasswordsEmptyText")).IsVisible);
+
+                Button closeBtn = Assert.IsType<Button>(dialog.FindControl<Button>("CloseVaultDialogButton"));
+                Assert.Equal(88.0, closeBtn.Width);
+                Assert.True(closeBtn.IsCancel);
+
+                // Set Master Password via modal VM -> Unlocked header state
+                var setupVm = new MasterPasswordDialogViewModel(vaultVm, isChangeMode: false)
+                {
+                    NewPassword = "DesktopVault!2027",
+                    ConfirmPassword = "DesktopVault!2027",
+                };
+                Assert.True(await setupVm.SubmitAsync());
+                FlushUi();
+
+                Assert.Equal("Vault unlocked", statusTitle.Text);
+                Assert.True(Assert.IsType<Button>(dialog.FindControl<Button>("ChangeMasterPasswordButton")).IsVisible);
+                Assert.True(Assert.IsType<Button>(dialog.FindControl<Button>("LockVaultButton")).IsVisible);
+
+                // Lock vault -> Locked header state + unlock guidance focuses PasswordBox
+                vaultVm.LockVault();
+                FlushUi();
+                Assert.Equal("Vault locked", statusTitle.Text);
+                TextBox unlockBox = Assert.IsType<TextBox>(dialog.FindControl<TextBox>("UnlockMasterPasswordBox"));
+                Assert.True(unlockBox.IsVisible);
+                Assert.True(dialog.TryFocusUnlockPrompt("Enter your master password above."));
+                Assert.Contains("Enter your master password", vaultVm.StatusMessage, StringComparison.Ordinal);
+
+                // Unlock and rotate password via Change Password modal VM
+                vaultVm.MasterPassword = "DesktopVault!2027";
+                Assert.True(await vaultVm.UnlockVaultAsync());
+                FlushUi();
+
+                var rotateVm = new MasterPasswordDialogViewModel(vaultVm, isChangeMode: true)
+                {
+                    CurrentPassword = "DesktopVault!2027",
+                    NewPassword = "DesktopVaultRotated!2027",
+                    ConfirmPassword = "DesktopVaultRotated!2027",
+                };
+                Assert.True(await rotateVm.SubmitAsync());
+                FlushUi();
+                Assert.Equal("Vault unlocked", statusTitle.Text);
+            }
+            finally
+            {
+                dialog.Close();
+                FlushUi();
+            }
+
+            // Audit SessionEditor, FolderEditor, and ImportSessionsDialog for uniform 12px compact controls
+            var sessionDialog = new SessionEditorWindow(new SessionEditorViewModel(
+                SessionTreeSnapshot.Empty,
+                root.InheritanceResolver));
+            var folderDialog = new FolderEditorWindow(new FolderEditorViewModel(Array.Empty<SessionFolder>()));
+            var importDialog = new ImportSessionsDialog(root.CreateImportSessionsViewModel());
+
+            foreach (Window audited in new Window[] { sessionDialog, folderDialog, importDialog })
+            {
+                audited.Show();
+                FlushUi();
+                try
+                {
+                    Assert.Equal(12.0, audited.FontSize);
+                }
+                finally
+                {
+                    audited.Close();
+                    FlushUi();
+                }
+            }
         }
         finally
         {

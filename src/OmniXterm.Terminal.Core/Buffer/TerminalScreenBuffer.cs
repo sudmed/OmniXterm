@@ -1,3 +1,4 @@
+using OmniXterm.Contracts.Security;
 using OmniXterm.Contracts.Terminal;
 using OmniXterm.Terminal.Core.Parsing;
 using OmniXterm.Terminal.Core.Scrollback;
@@ -26,14 +27,15 @@ public sealed partial class TerminalScreenBuffer : IScreenBuffer, ITerminalAscii
         int rows = 24,
         ScrollbackOptions? scrollbackOptions = null,
         string? spillDirectory = null,
-        TerminalSearchEngine? searchEngine = null)
+        TerminalSearchEngine? searchEngine = null,
+        IUserOnlyPathAclProtector? aclProtector = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(rows, 1);
 
         _primaryGrid = new ScreenGrid(columns, rows);
         _altGrid = new ScreenGrid(columns, rows);
-        _scrollback = new ScrollbackStore(scrollbackOptions, spillDirectory);
+        _scrollback = new ScrollbackStore(scrollbackOptions, spillDirectory, aclProtector);
         _searchEngine = searchEngine ?? new TerminalSearchEngine();
     }
 

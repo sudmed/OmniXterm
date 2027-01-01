@@ -1,3 +1,4 @@
+using OmniXterm.Contracts.Security;
 using OmniXterm.Contracts.Terminal;
 
 namespace OmniXterm.Terminal.Core.Scrollback;
@@ -16,7 +17,10 @@ public sealed class ScrollbackStore : IDisposable
     private int _hotCount;
     private bool _disposed;
 
-    public ScrollbackStore(ScrollbackOptions? options = null, string? spillDirectory = null)
+    public ScrollbackStore(
+        ScrollbackOptions? options = null,
+        string? spillDirectory = null,
+        IUserOnlyPathAclProtector? aclProtector = null)
     {
         ScrollbackOptions effective = options ?? new ScrollbackOptions();
         _maxTotalLines = Math.Clamp(effective.MaxTotalLines, 0, ScrollbackOptions.MaxSupportedLines);
@@ -40,7 +44,7 @@ public sealed class ScrollbackStore : IDisposable
         _hotRing = new ScrollbackLine[_hotCapacity];
         if (_enableDiskSpill)
         {
-            _diskSpill = new DiskSpillFile(spillDirectory);
+            _diskSpill = new DiskSpillFile(spillDirectory, aclProtector: aclProtector);
         }
     }
 
@@ -69,6 +73,11 @@ public sealed class ScrollbackStore : IDisposable
     public string? SpillFilePath
     {
         get { lock (_syncRoot) { return _diskSpill?.FilePath; } }
+    }
+
+    public bool IsEncryptionKeyWiped
+    {
+        get { lock (_syncRoot) { return _diskSpill?.IsKeyWiped ?? true; } }
     }
 
     public void Push(ReadOnlySpan<TerminalCell> cells, bool isWrapped)

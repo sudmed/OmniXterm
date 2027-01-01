@@ -11,9 +11,9 @@ internal sealed class VaultQuickUnlockStore
     private static ReadOnlySpan<byte> EntropyPrefix => "OmniXterm.Vault.QuickUnlock.v1:"u8;
 
     private readonly string _filePath;
-    private readonly IDataProtector _dataProtector;
+    private readonly IDataProtector? _dataProtector;
 
-    public VaultQuickUnlockStore(VaultOptions options, IDataProtector dataProtector)
+    public VaultQuickUnlockStore(VaultOptions options, IDataProtector? dataProtector)
     {
         _filePath = string.IsNullOrWhiteSpace(options.QuickUnlockKeyFilePath)
             ? $"{options.VaultFilePath}.quick"
@@ -39,11 +39,16 @@ internal sealed class VaultQuickUnlockStore
             byte[]? payload = null;
             try
             {
+                if (_dataProtector is null || !_dataProtector.IsSupported)
+                {
+                    throw new PlatformNotSupportedException("Quick unlock is not supported on this platform.");
+                }
+
                 wrapped = _dataProtector.Protect(masterKey, entropy);
                 payload = new byte[HeaderSize + wrapped.Length];
                 header.CopyTo(payload);
                 wrapped.CopyTo(payload.AsSpan(HeaderSize));
-                WriteAtomically(_filePath, payload);
+                VaultFileBackupStorage.WriteAtomically(_filePath, payload, rotateBackups: false);
             }
             finally
             {
@@ -93,7 +98,7 @@ internal sealed class VaultQuickUnlockStore
         out byte[] masterKey)
     {
         masterKey = [];
-        if (quickUnlockHeader.Length != HeaderSize)
+        if (quickUnlockHeader.Length != HeaderSize || _dataProtector is null || !_dataProtector.IsSupported)
         {
             return false;
         }
@@ -131,36 +136,6 @@ internal sealed class VaultQuickUnlockStore
                 File.Delete(_filePath);
             }
         }, ct);
-    }
-
-    internal static void WriteAtomically(string targetPath, ReadOnlySpan<byte> data)
-    {
-        var directory = Path.GetDirectoryName(targetPath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-            {
-                stream.Write(data);
-                stream.Flush(flushToDisk: true);
-            }
-
-            File.Move(tempPath, targetPath, overwrite: true);
-        }
-        catch
-        {
-            if (File.Exists(tempPath))
-            {
-                File.Delete(tempPath);
-            }
-
-            throw;
-        }
     }
 
     private static void BuildHeader(bool requireUserVerification, Span<byte> header)

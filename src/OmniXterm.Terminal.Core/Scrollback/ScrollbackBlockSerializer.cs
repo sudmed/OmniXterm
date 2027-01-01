@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using OmniXterm.Contracts.Terminal;
 
 namespace OmniXterm.Terminal.Core.Scrollback;
@@ -12,38 +13,48 @@ internal static class ScrollbackBlockSerializer
     public static byte[] CompressBlock(ReadOnlySpan<ScrollbackLine> lines)
     {
         using var output = new MemoryStream();
-        using (var zlib = new ZLibStream(output, CompressionLevel.Fastest, leaveOpen: true))
+        try
         {
-            Span<byte> header = stackalloc byte[4];
-            BinaryPrimitives.WriteInt32LittleEndian(header, lines.Length);
-            zlib.Write(header);
-
-            Span<byte> lineHeader = stackalloc byte[5];
-            for (int i = 0; i < lines.Length; i++)
+            using (var brotli = new BrotliStream(output, CompressionLevel.Fastest, leaveOpen: true))
             {
-                ScrollbackLine line = lines[i];
-                lineHeader[0] = line.IsWrapped ? WrappedFlag : (byte)0;
-                BinaryPrimitives.WriteInt32LittleEndian(lineHeader[1..], line.Cells.Length);
-                zlib.Write(lineHeader);
+                Span<byte> header = stackalloc byte[4];
+                BinaryPrimitives.WriteInt32LittleEndian(header, lines.Length);
+                brotli.Write(header);
 
-                if (line.Cells.Length > 0)
+                Span<byte> lineHeader = stackalloc byte[5];
+                for (int i = 0; i < lines.Length; i++)
                 {
-                    ReadOnlySpan<byte> rawCells = MemoryMarshal.AsBytes(line.Cells.AsSpan());
-                    zlib.Write(rawCells);
+                    ScrollbackLine line = lines[i];
+                    lineHeader[0] = line.IsWrapped ? WrappedFlag : (byte)0;
+                    BinaryPrimitives.WriteInt32LittleEndian(lineHeader[1..], line.Cells.Length);
+                    brotli.Write(lineHeader);
+
+                    if (line.Cells.Length > 0)
+                    {
+                        ReadOnlySpan<byte> rawCells = MemoryMarshal.AsBytes(line.Cells.AsSpan());
+                        brotli.Write(rawCells);
+                    }
                 }
             }
-        }
 
-        return output.ToArray();
+            return output.ToArray();
+        }
+        finally
+        {
+            if (output.TryGetBuffer(out ArraySegment<byte> buffer))
+            {
+                CryptographicOperations.ZeroMemory(buffer.AsSpan());
+            }
+        }
     }
 
     public static ScrollbackLine[] DecompressBlock(byte[] compressedData, int compressedLength)
     {
         using var input = new MemoryStream(compressedData, 0, compressedLength, writable: false);
-        using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+        using var brotli = new BrotliStream(input, CompressionMode.Decompress);
 
         Span<byte> header = stackalloc byte[4];
-        ReadExact(zlib, header);
+        ReadExact(brotli, header);
         int lineCount = BinaryPrimitives.ReadInt32LittleEndian(header);
         if (lineCount < 0)
         {
@@ -55,7 +66,7 @@ internal static class ScrollbackBlockSerializer
 
         for (int i = 0; i < lineCount; i++)
         {
-            ReadExact(zlib, lineHeader);
+            ReadExact(brotli, lineHeader);
             bool isWrapped = (lineHeader[0] & WrappedFlag) != 0;
             int cellCount = BinaryPrimitives.ReadInt32LittleEndian(lineHeader[1..]);
             if (cellCount < 0)
@@ -71,7 +82,7 @@ internal static class ScrollbackBlockSerializer
 
             var cells = new TerminalCell[cellCount];
             Span<byte> rawCells = MemoryMarshal.AsBytes(cells.AsSpan());
-            ReadExact(zlib, rawCells);
+            ReadExact(brotli, rawCells);
             lines[i] = new ScrollbackLine(cells, isWrapped);
         }
 

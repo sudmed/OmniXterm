@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using OmniXterm.Contracts.Security;
-using OmniXterm.Core.Security;
+using OmniXterm.Protocols.Local.Security;
 using Xunit;
 
 namespace OmniXterm.UnitTests.Security;

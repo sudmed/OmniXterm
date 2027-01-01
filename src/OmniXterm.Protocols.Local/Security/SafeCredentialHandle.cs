@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 
-namespace OmniXterm.Core.Security;
+namespace OmniXterm.Protocols.Local.Security;
 
 internal sealed class SafeCredentialHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
@@ -24,6 +24,7 @@ internal sealed class SafeCredentialHandle : SafeHandleZeroOrMinusOneIsInvalid
     private static class NativeMethods
     {
         [DllImport("advapi32.dll", SetLastError = false)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [SupportedOSPlatform("windows")]
         internal static extern void CredFree(IntPtr cred);
     }

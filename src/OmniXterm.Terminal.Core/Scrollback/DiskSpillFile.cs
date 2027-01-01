@@ -1,3 +1,5 @@
+using OmniXterm.Contracts.Security;
+
 namespace OmniXterm.Terminal.Core.Scrollback;
 
 internal sealed class DiskSpillFile : IDisposable
@@ -21,9 +23,12 @@ internal sealed class DiskSpillFile : IDisposable
     private int _evictedBlockCount;
     private bool _disposed;
 
-    public DiskSpillFile(string? spillDirectory = null, int lruCacheCapacity = DefaultLruCacheCapacity)
+    public DiskSpillFile(
+        string? spillDirectory = null,
+        int lruCacheCapacity = DefaultLruCacheCapacity,
+        IUserOnlyPathAclProtector? aclProtector = null)
     {
-        _storage = new DiskSpillStorage(spillDirectory);
+        _storage = new DiskSpillStorage(spillDirectory, aclProtector);
         _cache = new DiskSpillLruCache(lruCacheCapacity);
     }
 
@@ -47,6 +52,11 @@ internal sealed class DiskSpillFile : IDisposable
         get { lock (_syncRoot) { return _storage.FilePath; } }
     }
 
+    public bool IsKeyWiped
+    {
+        get { lock (_syncRoot) { return _storage.IsKeyWiped; } }
+    }
+
     public void AppendBlock(ReadOnlySpan<ScrollbackLine> lines)
     {
         lock (_syncRoot)
@@ -57,19 +67,20 @@ internal sealed class DiskSpillFile : IDisposable
                 return;
             }
 
-            (long offset, int compressedLength) = _storage.WriteBlock(lines);
-            long blockId = _nextBlockId++;
+            long blockId = _nextBlockId;
+            (long offset, int encryptedLength) = _storage.WriteBlock(blockId, lines);
+            _nextBlockId = blockId + 1;
             _blocks.Add(new SpillBlockDescriptor(
                 blockId,
                 offset,
-                compressedLength,
+                encryptedLength,
                 lines.Length,
                 0,
                 _nextGlobalLine));
             _nextGlobalLine += lines.Length;
             _totalLines += lines.Length;
-            _bytesWritten += compressedLength;
-            _liveBytes += compressedLength;
+            _bytesWritten += encryptedLength;
+            _liveBytes += encryptedLength;
         }
     }
 
@@ -107,7 +118,7 @@ internal sealed class DiskSpillFile : IDisposable
             _cache.Remove(descriptor.BlockId);
             _totalLines -= descriptor.ActiveLineCount;
             _nextGlobalLine -= descriptor.RawLineCount;
-            _liveBytes -= descriptor.CompressedLength;
+            _liveBytes -= descriptor.EncryptedLength;
 
             if (_blocks.Count == 0)
             {
@@ -193,8 +204,8 @@ internal sealed class DiskSpillFile : IDisposable
         {
             _totalLines -= head.ActiveLineCount;
             _evictedBaseLine += head.ActiveLineCount;
-            _liveBytes -= head.CompressedLength;
-            _deadBytes += head.CompressedLength;
+            _liveBytes -= head.EncryptedLength;
+            _deadBytes += head.EncryptedLength;
             _evictedBlockCount++;
             _cache.Remove(head.BlockId);
             _blocks.RemoveAt(0);

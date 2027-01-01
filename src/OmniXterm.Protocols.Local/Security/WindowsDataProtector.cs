@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
 using OmniXterm.Contracts.Security;
 
-namespace OmniXterm.Core.Security;
+namespace OmniXterm.Protocols.Local.Security;
 
 public sealed class WindowsDataProtector : IDataProtector
 {
@@ -145,6 +145,7 @@ public sealed class WindowsDataProtector : IDataProtector
     }
 
     [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CryptProtectData(
         ref DataBlob dataIn,
@@ -156,6 +157,7 @@ public sealed class WindowsDataProtector : IDataProtector
         out DataBlob dataOut);
 
     [DllImport("crypt32.dll", EntryPoint = "CryptProtectData", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CryptProtectDataNoEntropy(
         ref DataBlob dataIn,
@@ -167,6 +169,7 @@ public sealed class WindowsDataProtector : IDataProtector
         out DataBlob dataOut);
 
     [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CryptUnprotectData(
         ref DataBlob dataIn,
@@ -178,6 +181,7 @@ public sealed class WindowsDataProtector : IDataProtector
         out DataBlob dataOut);
 
     [DllImport("crypt32.dll", EntryPoint = "CryptUnprotectData", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CryptUnprotectDataNoEntropy(
         ref DataBlob dataIn,
@@ -189,5 +193,6 @@ public sealed class WindowsDataProtector : IDataProtector
         out DataBlob dataOut);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint LocalFree(nint hMem);
 }

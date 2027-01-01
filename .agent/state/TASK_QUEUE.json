@@ -188,8 +188,8 @@
         "Supports optional Win10 DPAPI / Windows Hello unlock, idle auto-lock, SessionSwitch lock and CryptographicOperations.ZeroMemory",
         "Crypto tests verify wrong master password failure, 1-byte ciphertext tamper detection and master password rotation"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 1
     },
     {
       "id": "M2-03",

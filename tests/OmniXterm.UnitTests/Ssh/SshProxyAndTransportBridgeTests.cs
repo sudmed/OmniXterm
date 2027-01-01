@@ -224,6 +224,15 @@ public sealed class SshProxyAndTransportBridgeTests
             Assert.Equal(755, OmniXterm.Protocols.Ssh.Sftp.MultiplexedSftpClient.ConvertUnixMaskToDecimalOctal(0x1ED));
             Assert.Equal(644, OmniXterm.Protocols.Ssh.Sftp.MultiplexedSftpClient.ConvertUnixMaskToDecimalOctal(0x1A4));
             Assert.Equal(6755, OmniXterm.Protocols.Ssh.Sftp.MultiplexedSftpClient.ConvertUnixMaskToDecimalOctal(0xDED));
+
+            // Verify SFTP stream copy preserves exact byte counts without extra bytes or truncation.
+            byte[] sftpPayload = Encoding.UTF8.GetBytes($"OmniXterm multiplexed SFTP payload {Guid.NewGuid():N}");
+            using var sftpSrc = new MemoryStream(sftpPayload);
+            using var sftpDst = new MemoryStream();
+            await OmniXterm.Protocols.Ssh.Sftp.MultiplexedSftpClient.CopyWithProgressAsync(
+                sftpSrc, sftpDst, initialOffset: 0, progress: null, CancellationToken.None);
+            Assert.Equal(sftpPayload.Length, sftpDst.Length);
+            Assert.Equal(sftpPayload, sftpDst.ToArray());
         }
         finally
         {

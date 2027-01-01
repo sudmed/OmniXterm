@@ -240,7 +240,7 @@ internal sealed class MultiplexedSftpClient : ContractISftpClient
         }
     }
 
-    private static async Task CopyWithProgressAsync(
+    internal static async Task CopyWithProgressAsync(
         Stream source,
         Stream destination,
         long initialOffset,

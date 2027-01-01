@@ -86,7 +86,7 @@ public sealed class SshTransportDockerIntegrationTests
             string localUpload = Path.Combine(tempDir, "upload.txt");
             string localDownload = Path.Combine(tempDir, "download.txt");
             string payloadText = $"OmniXterm multiplexed SFTP payload {Guid.NewGuid():N}";
-            await File.WriteAllTextAsync(localUpload, payloadText, Encoding.UTF8);
+            await File.WriteAllTextAsync(localUpload, payloadText, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
             await using (ISftpClient sftp = await transport1.OpenSftpAsync())
             {

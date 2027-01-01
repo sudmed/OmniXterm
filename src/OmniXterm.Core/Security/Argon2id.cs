@@ -4,6 +4,12 @@ using System.Security.Cryptography;
 
 namespace OmniXterm.Core.Security;
 
+internal enum Argon2Kind : uint
+{
+    Argon2d = 0,
+    Argon2id = 2,
+}
+
 internal static class Argon2id
 {
     public const int MaxMemoryKiB = 524_288;
@@ -11,12 +17,32 @@ internal static class Argon2id
     public const int MaxParallelism = 64;
 
     private const uint Version = 0x13;
-    private const uint TypeArgon2id = 2;
     private const int BlockQwords = Argon2Compression.BlockQwords;
     private const int BlockBytes = Argon2Compression.BlockBytes;
     private const int SyncPoints = 4;
 
     public static void DeriveKey(
+        ReadOnlySpan<byte> password,
+        ReadOnlySpan<byte> salt,
+        int memoryKiB,
+        int iterations,
+        int parallelism,
+        Span<byte> destination,
+        ReadOnlySpan<byte> secret = default,
+        ReadOnlySpan<byte> associatedData = default) =>
+        DeriveKey(
+            Argon2Kind.Argon2id,
+            password,
+            salt,
+            memoryKiB,
+            iterations,
+            parallelism,
+            destination,
+            secret,
+            associatedData);
+
+    public static void DeriveKey(
+        Argon2Kind kind,
         ReadOnlySpan<byte> password,
         ReadOnlySpan<byte> salt,
         int memoryKiB,
@@ -35,9 +61,9 @@ internal static class Argon2id
         Span<byte> h0 = stackalloc byte[Blake2b.MaxDigestSize];
         try
         {
-            ComputeInitialHash(password, salt, secret, associatedData, memoryKiB, iterations, parallelism, destination.Length, h0);
+            ComputeInitialHash(kind, password, salt, secret, associatedData, memoryKiB, iterations, parallelism, destination.Length, h0);
             InitializeFirstBlocks(memory, h0, laneLength, parallelism);
-            FillMemoryBlocks(memory, segmentLength, laneLength, totalBlocks, iterations, parallelism);
+            FillMemoryBlocks(kind, memory, segmentLength, laneLength, totalBlocks, iterations, parallelism);
             FinalizeHash(memory, laneLength, parallelism, destination);
         }
         finally
@@ -77,6 +103,7 @@ internal static class Argon2id
     }
 
     private static void ComputeInitialHash(
+        Argon2Kind kind,
         ReadOnlySpan<byte> password,
         ReadOnlySpan<byte> salt,
         ReadOnlySpan<byte> secret,
@@ -96,7 +123,7 @@ internal static class Argon2id
             WriteInt32(ref state, intBuf, (uint)memoryKiB);
             WriteInt32(ref state, intBuf, (uint)iterations);
             WriteInt32(ref state, intBuf, Version);
-            WriteInt32(ref state, intBuf, TypeArgon2id);
+            WriteInt32(ref state, intBuf, (uint)kind);
             WriteLengthPrefixed(ref state, intBuf, password);
             WriteLengthPrefixed(ref state, intBuf, salt);
             WriteLengthPrefixed(ref state, intBuf, secret);
@@ -151,6 +178,7 @@ internal static class Argon2id
     }
 
     private static void FillMemoryBlocks(
+        Argon2Kind kind,
         ulong[] memory,
         int segmentLength,
         int laneLength,
@@ -164,18 +192,19 @@ internal static class Argon2id
             {
                 if (parallelism == 1)
                 {
-                    ProcessSegment(memory, pass, slice, 0, segmentLength, laneLength, totalBlocks, iterations, parallelism);
+                    ProcessSegment(kind, memory, pass, slice, 0, segmentLength, laneLength, totalBlocks, iterations, parallelism);
                 }
                 else
                 {
                     Parallel.For(0, parallelism, lane =>
-                        ProcessSegment(memory, pass, slice, lane, segmentLength, laneLength, totalBlocks, iterations, parallelism));
+                        ProcessSegment(kind, memory, pass, slice, lane, segmentLength, laneLength, totalBlocks, iterations, parallelism));
                 }
             }
         }
     }
 
     private static void ProcessSegment(
+        Argon2Kind kind,
         ulong[] memory,
         int pass,
         int slice,
@@ -186,7 +215,7 @@ internal static class Argon2id
         int iterations,
         int parallelism)
     {
-        var dataIndependent = pass == 0 && slice < 2;
+        var dataIndependent = kind == Argon2Kind.Argon2id && pass == 0 && slice < 2;
         var startingIndex = (pass == 0 && slice == 0) ? 2 : 0;
         var currOffset = lane * laneLength + slice * segmentLength + startingIndex;
         var prevOffset = (currOffset % laneLength == 0) ? (currOffset + laneLength - 1) : (currOffset - 1);
@@ -198,7 +227,7 @@ internal static class Argon2id
         {
             if (dataIndependent)
             {
-                InitAddressInput(addrInput, pass, lane, slice, totalBlocks, iterations);
+                InitAddressInput(kind, addrInput, pass, lane, slice, totalBlocks, iterations);
             }
 
             for (var index = startingIndex; index < segmentLength; index++)
@@ -223,14 +252,14 @@ internal static class Argon2id
         }
     }
 
-    private static void InitAddressInput(Span<ulong> addrInput, int pass, int lane, int slice, int totalBlocks, int iterations)
+    private static void InitAddressInput(Argon2Kind kind, Span<ulong> addrInput, int pass, int lane, int slice, int totalBlocks, int iterations)
     {
         addrInput[0] = (ulong)pass;
         addrInput[1] = (ulong)lane;
         addrInput[2] = (ulong)slice;
         addrInput[3] = (ulong)totalBlocks;
         addrInput[4] = (ulong)iterations;
-        addrInput[5] = TypeArgon2id;
+        addrInput[5] = (uint)kind;
     }
 
     private static int MapReferenceIndex(

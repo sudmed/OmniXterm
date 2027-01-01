@@ -201,8 +201,8 @@
         "Reads credentials via Win32 CredRead, KeePassXC .kdbx v4 reader and configurable external CLI command hook",
         "Secrets never leak to Serilog output or sessions.yaml"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 3
     },
     {
       "id": "M2-04",

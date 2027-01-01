@@ -6,6 +6,9 @@
     <InternalsVisibleTo Include="OmniXterm.UnitTests" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\OmniXterm.Contracts\OmniXterm.Contracts.csproj" />
   </ItemGroup>
 </Project>

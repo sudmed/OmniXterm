@@ -21,6 +21,45 @@ public interface ISessionImporter
     Task<ImportResult> ImportAsync(Stream input, string sourceName, CancellationToken ct = default);
 }
 
+public interface ISessionImportService
+{
+    IReadOnlyList<ISessionImporter> Importers { get; }
+
+    ISessionImporter? FindByExtension(string fileNameOrExtension);
+
+    ISessionImporter? FindByFormatName(string formatName);
+
+    Task<ImportResult> ImportAsync(
+        Stream input,
+        string sourceName,
+        string? formatName = null,
+        CancellationToken ct = default);
+
+    Task<ImportResult> ImportFileAsync(
+        string filePath,
+        string? formatName = null,
+        CancellationToken ct = default);
+}
+
+public sealed record TrustedProxyCommandEntry(
+    string Sha256Hash,
+    string CommandTemplate,
+    DateTimeOffset ApprovedAtUtc,
+    string? HostPattern = null);
+
+public interface IProxyCommandTrustStore
+{
+    string ComputeCommandHash(string commandTemplate);
+
+    Task<bool> IsTrustedAsync(string commandTemplate, CancellationToken ct = default);
+
+    Task TrustAsync(string commandTemplate, string? hostPattern = null, CancellationToken ct = default);
+
+    Task RevokeAsync(string commandTemplate, CancellationToken ct = default);
+
+    Task<IReadOnlyList<TrustedProxyCommandEntry>> ListTrustedAsync(CancellationToken ct = default);
+}
+
 public sealed record OpenSshConfigSnapshot(
     SessionFolder VirtualFolder,
     IReadOnlyList<SessionDefinition> Sessions,

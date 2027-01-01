@@ -1,17 +1,38 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using OmniXterm.Contracts.Sessions;
 
 namespace OmniXterm.Core.Sessions.Yaml;
 
 internal sealed class FolderBuilder
 {
+    private readonly OverridesBuilder _overrides = new();
+    private bool _hasOverrides;
+
     public string? Id { get; set; }
     public string? ParentId { get; set; }
     public string? Name { get; set; }
     public string? ColorHex { get; set; }
     public bool IsReadOnly { get; set; }
-    public OverridesBuilder? Overrides { get; set; }
+
+    public void Reset()
+    {
+        Id = null;
+        ParentId = null;
+        Name = null;
+        ColorHex = null;
+        IsReadOnly = false;
+        if (_hasOverrides)
+        {
+            _overrides.Reset();
+            _hasOverrides = false;
+        }
+    }
+
+    public OverridesBuilder GetOrCreateOverrides()
+    {
+        _hasOverrides = true;
+        return _overrides;
+    }
 
     public SessionFolder Build()
     {
@@ -30,15 +51,16 @@ internal sealed class FolderBuilder
             ParentId,
             Name,
             ColorHex,
-            Overrides?.Build(),
+            _hasOverrides ? _overrides.Build() : null,
             IsReadOnly);
     }
-
-    public OverridesBuilder GetOrCreateOverrides() => Overrides ??= new OverridesBuilder();
 }
 
 internal sealed class SessionBuilder
 {
+    private readonly OverridesBuilder _overrides = new();
+    private bool _hasOverrides;
+
     public string? Id { get; set; }
     public string? FolderId { get; set; }
     public string? Name { get; set; }
@@ -48,8 +70,35 @@ internal sealed class SessionBuilder
     public bool IsFavorite { get; set; }
     public bool IsReadOnly { get; set; }
     public string? Notes { get; set; }
-    public OverridesBuilder? Overrides { get; set; }
     public Dictionary<string, string>? ProtocolOptions { get; set; }
+
+    public void Reset()
+    {
+        Id = null;
+        FolderId = null;
+        Name = null;
+        Protocol = ProtocolType.Ssh;
+        Host = string.Empty;
+        Port = 22;
+        IsFavorite = false;
+        IsReadOnly = false;
+        Notes = null;
+        ProtocolOptions = null;
+        if (_hasOverrides)
+        {
+            _overrides.Reset();
+            _hasOverrides = false;
+        }
+    }
+
+    public OverridesBuilder GetOrCreateOverrides()
+    {
+        _hasOverrides = true;
+        return _overrides;
+    }
+
+    public Dictionary<string, string> GetOrCreateProtocolOptions() =>
+        ProtocolOptions ??= new Dictionary<string, string>(StringComparer.Ordinal);
 
     public SessionDefinition Build()
     {
@@ -74,50 +123,75 @@ internal sealed class SessionBuilder
             Protocol,
             Host,
             Port,
-            Overrides?.Build(),
+            _hasOverrides ? _overrides.Build() : null,
             IsFavorite,
             Notes,
             options,
             IsReadOnly);
     }
-
-    public OverridesBuilder GetOrCreateOverrides() => Overrides ??= new OverridesBuilder();
-
-    public Dictionary<string, string> GetOrCreateProtocolOptions() =>
-        ProtocolOptions ??= new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
 internal sealed class OverridesBuilder
 {
+    private readonly ProxyBuilder _proxy = new();
+    private readonly List<string> _tags = new(4);
+    private bool _hasProxy;
+
     public string? Username { get; set; }
     public string? CredentialRef { get; set; }
-    public ProxyBuilder? Proxy { get; set; }
     public string? ThemeName { get; set; }
     public string? FontFamily { get; set; }
     public double? FontSize { get; set; }
     public bool? SftpAutoOpen { get; set; }
     public bool? X11Forwarding { get; set; }
     public int? KeepAliveSeconds { get; set; }
-    public List<string>? Tags { get; set; }
     public Dictionary<string, string>? EnvironmentVariables { get; set; }
+
+    public void Reset()
+    {
+        Username = null;
+        CredentialRef = null;
+        ThemeName = null;
+        FontFamily = null;
+        FontSize = null;
+        SftpAutoOpen = null;
+        X11Forwarding = null;
+        KeepAliveSeconds = null;
+        EnvironmentVariables = null;
+        _tags.Clear();
+        if (_hasProxy)
+        {
+            _proxy.Reset();
+            _hasProxy = false;
+        }
+    }
 
     public void SetProxyJumpSessionId(string? jumpSessionId)
     {
-        Proxy ??= new ProxyBuilder();
-        Proxy.Type = ProxyConfig.TypeJumpHost;
-        Proxy.JumpSessionId = jumpSessionId;
+        if (jumpSessionId is null)
+        {
+            return;
+        }
+
+        ProxyBuilder proxy = GetOrCreateProxy();
+        proxy.Type = ProxyConfig.TypeJumpHost;
+        proxy.JumpSessionId = jumpSessionId;
     }
 
-    public ProxyBuilder GetOrCreateProxy() => Proxy ??= new ProxyBuilder();
+    public ProxyBuilder GetOrCreateProxy()
+    {
+        _hasProxy = true;
+        return _proxy;
+    }
 
-    public List<string> GetOrCreateTags() => Tags ??= new List<string>();
+    public List<string> GetOrCreateTags() => _tags;
 
     public Dictionary<string, string> GetOrCreateEnvironmentVariables() =>
         EnvironmentVariables ??= new Dictionary<string, string>(StringComparer.Ordinal);
 
     public SessionOverrides Build()
     {
-        IReadOnlyList<string>? tags = Tags is { Count: > 0 } ? Tags.ToArray() : null;
+        IReadOnlyList<string>? tags = _tags.Count > 0 ? _tags.ToArray() : null;
         IReadOnlyDictionary<string, string>? env = EnvironmentVariables is { Count: > 0 }
             ? new ReadOnlyDictionary<string, string>(EnvironmentVariables)
             : null;
@@ -125,7 +199,7 @@ internal sealed class OverridesBuilder
         return new SessionOverrides(
             Username,
             CredentialRef,
-            Proxy?.Build(),
+            _hasProxy ? _proxy.Build() : null,
             ThemeName,
             FontFamily,
             FontSize,
@@ -145,6 +219,15 @@ internal sealed class ProxyBuilder
     public string? CredentialRef { get; set; }
     public string? JumpSessionId { get; set; }
 
+    public void Reset()
+    {
+        Type = ProxyConfig.TypeNone;
+        Host = null;
+        Port = 0;
+        CredentialRef = null;
+        JumpSessionId = null;
+    }
+
     public ProxyConfig Build() => new(Type, Host, Port, CredentialRef, JumpSessionId);
 }
 
@@ -152,6 +235,12 @@ internal sealed class RecentBuilder
 {
     public string? SessionId { get; set; }
     public DateTimeOffset? LastUsedUtc { get; set; }
+
+    public void Reset()
+    {
+        SessionId = null;
+        LastUsedUtc = null;
+    }
 
     public RecentSessionEntry Build()
     {
@@ -161,20 +250,5 @@ internal sealed class RecentBuilder
         }
 
         return new RecentSessionEntry(SessionId, LastUsedUtc ?? DateTimeOffset.UtcNow);
-    }
-
-    public void SetLastUsed(ReadOnlySpan<char> raw)
-    {
-        string text = YamlScalarCodec.ParseString(raw);
-        if (!DateTimeOffset.TryParse(
-                text,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out DateTimeOffset parsed))
-        {
-            throw new InvalidDataException($"Invalid ISO-8601 timestamp '{text}' in recent_sessions.");
-        }
-
-        LastUsedUtc = parsed;
     }
 }

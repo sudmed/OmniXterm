@@ -312,11 +312,7 @@ public sealed class TerminalQaSelectionPasteSearchTests
     [AvaloniaFact]
     public void MainWindow_Immediate_Close_After_Open_Disposes_Cleanly()
     {
-        var window = new MainWindow
-        {
-            AutoStartLocalShell = false,
-            DataContext = new MainWindowViewModel(),
-        };
+        var window = WorkspaceUiTestHelpers.CreateTestWindow();
 
         window.Show();
         window.Close();

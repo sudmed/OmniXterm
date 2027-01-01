@@ -49,17 +49,12 @@ public sealed class WorkspaceShellPickerQaTests
         var gate = new TaskCompletionSource<IReadOnlyList<LocalShellInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var detector = new GatedLocalShellDetector(gate);
         var factory = new SpyPtySessionFactory();
-        var window = new MainWindow(
-            isPortableMode: false,
+        var window = WorkspaceUiTestHelpers.CreateTestWindow(
             coordinator: new WorkspaceWindowCoordinator(),
-            initialTab: null,
-            terminalHostFactory: null,
             shellDetector: detector,
-            ptySessionFactory: factory)
-        {
-            AutoStartLocalShell = true,
-            DataContext = new MainWindowViewModel(),
-        };
+            ptySessionFactory: factory,
+            terminalHostFactory: null,
+            autoStartLocalShell: true);
 
         window.Show();
         FlushUi();
@@ -104,17 +99,12 @@ public sealed class WorkspaceShellPickerQaTests
         StubLocalShellDetector detector,
         SpyPtySessionFactory factory)
     {
-        var window = new MainWindow(
-            isPortableMode: false,
+        var window = WorkspaceUiTestHelpers.CreateTestWindow(
             coordinator: new WorkspaceWindowCoordinator(),
-            initialTab: null,
-            terminalHostFactory: null,
             shellDetector: detector,
-            ptySessionFactory: factory)
-        {
-            AutoStartLocalShell = true,
-            DataContext = new MainWindowViewModel(),
-        };
+            ptySessionFactory: factory,
+            terminalHostFactory: null,
+            autoStartLocalShell: true);
         window.Show();
         await PumpAsync();
         return window;

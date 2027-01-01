@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:OmniXterm.UI.ViewModels"
         xmlns:layout="using:OmniXterm.UI.Controls.Layout"
+        xmlns:sessions="using:OmniXterm.UI.Views.SessionTree"
         x:Class="OmniXterm.UI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -11,39 +12,43 @@
         MinHeight="500"
         Background="#1E1E1E"
         Foreground="#E6E6E6">
-  <Grid x:Name="RootLayoutGrid" RowDefinitions="*,Auto" ColumnDefinitions="260,*">
+  <Grid x:Name="RootLayoutGrid" RowDefinitions="*,Auto" ColumnDefinitions="280,*">
     <Border x:Name="SidebarChrome"
             Grid.Row="0"
             Grid.Column="0"
             Background="#252526"
             BorderBrush="#333333"
             BorderThickness="0,0,1,0"
-            Padding="12">
-      <Grid RowDefinitions="Auto,Auto,*">
-        <TextBlock Grid.Row="0"
-                   Text="Sessions"
-                   FontSize="14"
-                   FontWeight="SemiBold"
-                   Foreground="#CCCCCC"
-                   Margin="0,0,0,8" />
-        <TextBlock Grid.Row="1"
-                   Text="Local Shells"
-                   FontSize="11"
-                   FontWeight="Medium"
-                   Foreground="#8E8E93"
-                   Margin="0,0,0,6" />
-        <ScrollViewer Grid.Row="2"
-                      HorizontalScrollBarVisibility="Disabled"
-                      VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="4">
-            <StackPanel x:Name="LocalShellsListPanel"
-                        Spacing="4" />
-            <TextBlock x:Name="SidebarShellsEmptyHint"
-                       Text="Local Terminal"
-                       FontSize="12"
-                       Foreground="#A8A8A8" />
-          </StackPanel>
-        </ScrollViewer>
+            Padding="10">
+      <Grid RowDefinitions="*,Auto,Auto">
+        <sessions:SessionTreeView x:Name="SessionTreeControl"
+                                  Grid.Row="0"
+                                  DataContext="{Binding SessionTree}" />
+
+        <Border Grid.Row="1"
+                Height="1"
+                Background="#333333"
+                Margin="0,8,0,6" />
+
+        <StackPanel Grid.Row="2" Spacing="4" MaxHeight="170">
+          <TextBlock Text="Local Shells"
+                     FontSize="11"
+                     FontWeight="Medium"
+                     Foreground="#8E8E93"
+                     Margin="0,0,0,2" />
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto"
+                        MaxHeight="140">
+            <StackPanel Spacing="4">
+              <StackPanel x:Name="LocalShellsListPanel"
+                          Spacing="4" />
+              <TextBlock x:Name="SidebarShellsEmptyHint"
+                         Text="Local Terminal"
+                         FontSize="12"
+                         Foreground="#A8A8A8" />
+            </StackPanel>
+          </ScrollViewer>
+        </StackPanel>
       </Grid>
     </Border>
 
@@ -59,10 +64,48 @@
             Grid.Row="1"
             Grid.ColumnSpan="2"
             Background="#007ACC"
-            Padding="10,4">
-      <TextBlock Text="{Binding StatusText}"
-                 FontSize="12"
-                 Foreground="#FFFFFF" />
+            Padding="8,3">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+        <Button x:Name="StatusSidebarToggleButton"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="StatusSidebarToggleButton"
+                Content="{Binding SidebarToggleLabel}"
+                ToolTip.Tip="Toggle Sessions Sidebar (Ctrl+B)"
+                FontSize="11"
+                Padding="6,1"
+                Background="#005A9E"
+                Foreground="#FFFFFF"
+                BorderThickness="0"
+                Click="OnToggleSidebarClick" />
+        <TextBlock x:Name="StatusBarTextBlock"
+                   Grid.Column="1"
+                   AutomationProperties.AutomationId="StatusBarTextBlock"
+                   Text="{Binding StatusText}"
+                   FontSize="12"
+                   Foreground="#FFFFFF"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+        <Button x:Name="StatusImportButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="StatusImportButton"
+                Content="Import"
+                FontSize="11"
+                Padding="6,1"
+                Background="#005A9E"
+                Foreground="#FFFFFF"
+                BorderThickness="0"
+                Click="OnStatusImportClick" />
+        <Button x:Name="StatusVaultButton"
+                Grid.Column="3"
+                AutomationProperties.AutomationId="StatusVaultButton"
+                Content="Vault"
+                FontSize="11"
+                Padding="6,1"
+                Background="#005A9E"
+                Foreground="#FFFFFF"
+                BorderThickness="0"
+                Click="OnStatusVaultClick" />
+      </Grid>
     </Border>
   </Grid>
 </Window>

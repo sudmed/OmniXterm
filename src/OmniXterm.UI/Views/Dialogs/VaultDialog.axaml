@@ -1,0 +1,304 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Security"
+        x:Class="OmniXterm.UI.Views.Dialogs.VaultDialog"
+        x:DataType="vm:VaultModalViewModel"
+        Title="Encrypted Vault &amp; Secret Manager"
+        Width="660"
+        Height="640"
+        MinWidth="540"
+        MinHeight="500"
+        WindowStartupLocation="CenterOwner"
+        Background="#1E1E1E"
+        Foreground="#E6E6E6">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+    <!-- Status / Error Banners -->
+    <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,10">
+      <Border IsVisible="{Binding HasError}"
+              Background="#4B1818"
+              BorderBrush="#E53935"
+              BorderThickness="1"
+              CornerRadius="4"
+              Padding="8">
+        <TextBlock x:Name="VaultErrorText"
+                   AutomationProperties.AutomationId="VaultErrorText"
+                   Text="{Binding ErrorMessage}"
+                   FontSize="12"
+                   Foreground="#FFCDD2"
+                   TextWrapping="Wrap" />
+      </Border>
+      <Border IsVisible="{Binding HasStatus}"
+              Background="#1B3A2A"
+              BorderBrush="#4CAF50"
+              BorderThickness="1"
+              CornerRadius="4"
+              Padding="8">
+        <TextBlock x:Name="VaultStatusText"
+                   AutomationProperties.AutomationId="VaultStatusText"
+                   Text="{Binding StatusMessage}"
+                   FontSize="12"
+                   Foreground="#C8E6C9"
+                   TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+
+    <!-- Main Content Area -->
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="12">
+        <!-- Create New Vault Section -->
+        <Border IsVisible="{Binding IsCreateMode}"
+                Background="#252526"
+                BorderBrush="#3F3F46"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="14">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Create Encrypted Vault (vault.oxv)"
+                       FontSize="15"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="Protected with Argon2id + AES-256-GCM. Passwords are wiped from memory immediately after unlock or lock."
+                       FontSize="11"
+                       Foreground="#A8A8A8"
+                       TextWrapping="Wrap" />
+            <StackPanel Spacing="4">
+              <TextBlock Text="Master Password" FontSize="12" Foreground="#CCCCCC" />
+              <TextBox x:Name="CreateMasterPasswordBox"
+                       AutomationProperties.AutomationId="CreateMasterPasswordBox"
+                       Text="{Binding MasterPassword}"
+                       PasswordChar="●" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Confirm Master Password" FontSize="12" Foreground="#CCCCCC" />
+              <TextBox x:Name="CreateConfirmPasswordBox"
+                       AutomationProperties.AutomationId="CreateConfirmPasswordBox"
+                       Text="{Binding ConfirmMasterPassword}"
+                       PasswordChar="●" />
+            </StackPanel>
+            <Button x:Name="CreateVaultButton"
+                    AutomationProperties.AutomationId="CreateVaultButton"
+                    Content="Create &amp; Unlock Vault"
+                    IsEnabled="{Binding !IsBusy}"
+                    Background="#0E639C"
+                    Foreground="#FFFFFF"
+                    Padding="14,6"
+                    Click="OnCreateVaultClick" />
+          </StackPanel>
+        </Border>
+
+        <!-- Unlock Existing Vault Section -->
+        <Border IsVisible="{Binding IsLockedMode}"
+                Background="#252526"
+                BorderBrush="#3F3F46"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="14">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Unlock Encrypted Vault"
+                       FontSize="15"
+                       FontWeight="SemiBold" />
+            <StackPanel Spacing="4">
+              <TextBlock Text="Master Password" FontSize="12" Foreground="#CCCCCC" />
+              <TextBox x:Name="UnlockMasterPasswordBox"
+                       AutomationProperties.AutomationId="UnlockMasterPasswordBox"
+                       Text="{Binding MasterPassword}"
+                       PasswordChar="●" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="UnlockVaultButton"
+                      AutomationProperties.AutomationId="UnlockVaultButton"
+                      Content="Unlock Vault"
+                      IsEnabled="{Binding !IsBusy}"
+                      Background="#0E639C"
+                      Foreground="#FFFFFF"
+                      Padding="14,6"
+                      Click="OnUnlockVaultClick" />
+              <Button x:Name="QuickUnlockButton"
+                      AutomationProperties.AutomationId="QuickUnlockButton"
+                      IsVisible="{Binding CanTryQuickUnlock}"
+                      Content="Quick Unlock (Win10 DPAPI / Hello)"
+                      IsEnabled="{Binding !IsBusy}"
+                      Padding="12,6"
+                      Click="OnQuickUnlockClick" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Unlocked Vault Management Tabs -->
+        <StackPanel IsVisible="{Binding IsUnlocked}" Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0"
+                       Text="Vault Unlocked"
+                       FontSize="15"
+                       FontWeight="SemiBold"
+                       Foreground="#81C784"
+                       VerticalAlignment="Center" />
+            <Button x:Name="LockVaultButton"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="LockVaultButton"
+                    Content="Lock Vault Now"
+                    Background="#7F2323"
+                    Foreground="#FFFFFF"
+                    Padding="12,5"
+                    Click="OnLockVaultClick" />
+          </Grid>
+
+          <TabControl>
+            <!-- Stored Secrets Tab -->
+            <TabItem Header="Secrets">
+              <StackPanel Spacing="10" Margin="0,10,0,0">
+                <ListBox x:Name="VaultSecretsListBox"
+                         AutomationProperties.AutomationId="VaultSecretsListBox"
+                         ItemsSource="{Binding Secrets}"
+                         SelectedItem="{Binding SelectedSecret}"
+                         Height="150"
+                         Background="#252526"
+                         BorderBrush="#3F3F46"
+                         BorderThickness="1">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VaultSecretItemViewModel">
+                      <StackPanel Spacing="1">
+                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Subtitle}" FontSize="10" Foreground="#9CDCFE" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="DeleteSecretButton"
+                          AutomationProperties.AutomationId="DeleteSecretButton"
+                          Content="Delete Selected Secret"
+                          IsEnabled="{Binding !IsBusy}"
+                          Padding="10,4"
+                          Click="OnDeleteSecretClick" />
+                </StackPanel>
+
+                <Border Background="#252526" BorderBrush="#3F3F46" BorderThickness="1" CornerRadius="4" Padding="10">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Store / Update Secret" FontSize="12" FontWeight="SemiBold" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                      <TextBox Grid.Column="0" Text="{Binding SecretId}" Watermark="Secret Key / ID (optional)" />
+                      <TextBox Grid.Column="1" Text="{Binding SecretName}" Watermark="Display Name" />
+                    </Grid>
+                    <Grid ColumnDefinitions="150,*" ColumnSpacing="8">
+                      <ComboBox Grid.Column="0"
+                                ItemsSource="{Binding AvailableSecretKinds}"
+                                SelectedItem="{Binding SecretKind}"
+                                HorizontalAlignment="Stretch" />
+                      <TextBox Grid.Column="1" Text="{Binding SecretUsername}" Watermark="Username (optional)" />
+                    </Grid>
+                    <TextBox x:Name="SecretValueBox"
+                             AutomationProperties.AutomationId="SecretValueBox"
+                             Text="{Binding SecretValue}"
+                             PasswordChar="●"
+                             Watermark="Secret value (password / token / passphrase)" />
+                    <Button x:Name="SaveSecretButton"
+                            AutomationProperties.AutomationId="SaveSecretButton"
+                            Content="Save Secret to Vault"
+                            IsEnabled="{Binding !IsBusy}"
+                            Background="#0E639C"
+                            Foreground="#FFFFFF"
+                            Padding="12,5"
+                            Click="OnSaveSecretClick" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </TabItem>
+
+            <!-- Security & Master Password Rotation Tab -->
+            <TabItem Header="Security &amp; Rotation">
+              <StackPanel Spacing="12" Margin="0,10,0,0">
+                <Border Background="#252526" BorderBrush="#3F3F46" BorderThickness="1" CornerRadius="4" Padding="10">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Windows 10 DPAPI / Windows Hello Quick Unlock"
+                               FontSize="12"
+                               FontWeight="SemiBold" />
+                    <CheckBox Content="Require Windows Hello user verification when supported"
+                              IsChecked="{Binding RequireWindowsHello}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Content="Enable Quick Unlock"
+                              IsEnabled="{Binding IsQuickUnlockSupported}"
+                              Padding="10,5"
+                              Click="OnEnableQuickUnlockClick" />
+                      <Button Content="Disable Quick Unlock"
+                              IsEnabled="{Binding IsQuickUnlockEnabled}"
+                              Padding="10,5"
+                              Click="OnDisableQuickUnlockClick" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+
+                <Border Background="#252526" BorderBrush="#3F3F46" BorderThickness="1" CornerRadius="4" Padding="10">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Rotate Master Password (Purges All .bak Backups)"
+                               FontSize="12"
+                               FontWeight="SemiBold" />
+                    <TextBox Text="{Binding CurrentPasswordForRotate}"
+                             PasswordChar="●"
+                             Watermark="Current master password" />
+                    <TextBox Text="{Binding NewPasswordForRotate}"
+                             PasswordChar="●"
+                             Watermark="New master password" />
+                    <TextBox Text="{Binding ConfirmNewPasswordForRotate}"
+                             PasswordChar="●"
+                             Watermark="Confirm new master password" />
+                    <Button x:Name="RotatePasswordButton"
+                            AutomationProperties.AutomationId="RotatePasswordButton"
+                            Content="Rotate Master Password"
+                            IsEnabled="{Binding !IsBusy}"
+                            Background="#0E639C"
+                            Foreground="#FFFFFF"
+                            Padding="12,5"
+                            Click="OnRotatePasswordClick" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </TabItem>
+
+            <!-- KeePassXC KDBX4 Import Tab -->
+            <TabItem Header="KeePassXC (.kdbx v4)">
+              <StackPanel Spacing="10" Margin="0,10,0,0">
+                <TextBlock Text="Import credentials from a KeePassXC KDBX v4 database directly into the unlocked OmniXterm vault."
+                           FontSize="11"
+                           Foreground="#A8A8A8"
+                           TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBox Grid.Column="0"
+                           Text="{Binding KeePassDatabasePath}"
+                           Watermark="Path to database.kdbx" />
+                  <Button Grid.Column="1" Content="Browse..." Padding="10,5" Click="OnBrowseKeePassClick" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBox Grid.Column="0"
+                           Text="{Binding KeePassKeyFilePath}"
+                           Watermark="Optional keyfile path" />
+                  <Button Grid.Column="1" Content="Browse..." Padding="10,5" Click="OnBrowseKeyFileClick" />
+                </Grid>
+                <TextBox Text="{Binding KeePassMasterPassword}"
+                         PasswordChar="●"
+                         Watermark="KeePass database master password" />
+                <Button x:Name="ImportKeePassButton"
+                        AutomationProperties.AutomationId="ImportKeePassButton"
+                        Content="Import KDBX v4 Entries into Vault"
+                        IsEnabled="{Binding !IsBusy}"
+                        Background="#0E639C"
+                        Foreground="#FFFFFF"
+                        Padding="12,6"
+                        Click="OnImportKeePassClick" />
+              </StackPanel>
+            </TabItem>
+          </TabControl>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Footer -->
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button x:Name="CloseVaultDialogButton"
+              AutomationProperties.AutomationId="CloseVaultDialogButton"
+              Content="Close"
+              Padding="16,6"
+              Click="OnCloseClick" />
+    </StackPanel>
+  </Grid>
+</Window>

@@ -83,11 +83,7 @@ public sealed class TerminalSearchAndHostTests
     public async Task MainWindow_Hosts_TerminalHostView_And_Disposes_Attached_Session_Cleanly_On_Close()
     {
         var fakePty = new FakePtySession();
-        var window = new MainWindow
-        {
-            AutoStartLocalShell = false,
-            DataContext = new MainWindowViewModel(),
-        };
+        var window = WorkspaceUiTestHelpers.CreateTestWindow();
 
         window.Show();
         await window.TerminalHost.SessionController.AttachAndStartAsync(fakePty);

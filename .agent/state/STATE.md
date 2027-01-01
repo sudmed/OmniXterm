@@ -3,8 +3,8 @@
 - **Project:** OmniXterm (Windows 10 build 19041+ / Windows 11 x64)
 - **Current Milestone:** M2 (M1 completed)
 - **Active Task:** none
-- **Last Completed Task:** M2-04
-- **Last Green Main Commit:** `1fdd319` (+ M2-04 PR merge)
+- **Last Completed Task:** M2-05a
+- **Last Green Main Commit:** `698cfc9`
 - **Known Risks / Blockers:** none
 
 ## Completed Task Log
@@ -28,3 +28,4 @@
 - **M2-R2** (`feat/m2-r2-yamldotnet-sessions`): Replaced custom YAML session reader/writer with pinned `YamlDotNet 18.1.2` streaming `Parser`/`Emitter` (`SafeYamlEventReader`, `SessionYamlReader`, `SessionYamlWriter`) and removed all 5 legacy custom YAML files. Enforced strict anti-DoS guards (anchors and aliases disabled against Billion Laughs, `32 MiB` pre-flight and streaming input caps, iterative `MaxNestingDepth=64` skipping) while preserving `SessionNonSecretGuard` and 10,000-session load `< 200 ms` / fuzzy search `< 30 ms` benchmarks.
 - **M2-R3** (`feat/m2-r3-core-pinvoke-backups-scrollback`): Relocated all Win32 security classes (`WindowsCredentialStore`, `WindowsCredentialSecretProvider`, `WindowsDataProtector`, `WindowsHelloUnlockProvider`, `WindowsSystemLockMonitor`, `SafeCredentialHandle`) from `OmniXterm.Core` to `OmniXterm.Protocols.Local/Security`, annotated `DllImport` declarations with `System32` search paths, and enforced zero Core P/Invokes via `CorePInvokeBoundaryTests`. Added `vault.oxv.bak1..3` rotation on save with backup purge on `RotateMasterPasswordAsync`, and upgraded `*.oxsb` disk scrollback to Brotli (`Fastest`) + ephemeral RAM-only AES-256-GCM encryption with current-user NTFS ACLs and startup orphan cleanup.
 - **M2-04** (`feat/m2-04-ssh-config-and-importers`): Implemented OpenSSH `~/.ssh/config` parser (`Include` globs, `Match` without executing `Match exec`, `ProxyJump`, `ProxyCommand` SHA-256 consent in gitignored `local-trust.json`, and debounced `FileSystemWatcher`) plus safe-by-default importers for `.mxtsessions`, PuTTY `.reg` (UTF-16LE BOM, UTF-8, CP1251 REGEDIT4 byte-level `%XX` Cyrillic decoding), `.rdp`, Ansible INI/YAML, and CSV/JSON. Stripped plaintext passwords and startup autocommands into `ImportResult.Warnings` and serialized benchmark tests under `SerialPerformanceBenchmarksCollection`, verified with 732/732 unit tests green.
+- **M2-05a** (`feat/m2-05a-composition-root-session-tree-vault-ui`): Introduced shared `AppCompositionRoot` used identically by `App.axaml.cs` and `OmniXterm.UiTests` to wire `MainWindow`, sessions repository/inheritance/search, OpenSSH watcher, importers, and Vault services. Built virtualized `SessionTreeView` (nested folders, tags, color badges, favorites, recents, instant fuzzy filter, Quick Connect), `SessionEditorWindow`, `FolderEditorWindow`, `ImportSessionsDialog`, and `VaultDialog` (lock/unlock, secret CRUD, KDBX v4 import) using Avalonia compiled bindings, verified with 750/750 tests green.

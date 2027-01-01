@@ -3,7 +3,7 @@
 - **Project:** OmniXterm (Windows 10 build 19041+ / Windows 11 x64)
 - **Current Milestone:** M2 (M1 completed)
 - **Active Task:** none
-- **Last Completed Task:** M1-07
+- **Last Completed Task:** M2-Gate
 - **Last Green Main Commit:** `d550062` (+ M1-07 PR merge)
 - **Known Risks / Blockers:** none
 
@@ -20,3 +20,4 @@
 - **M1-05b** (`feat/m1-05b-terminal-host-mainwindow`): Wired `TerminalSessionController` and `TerminalHostView` with live ConPTY session lifecycle, Ctrl+Shift+F/F3/Shift+F3 search bar navigation, scrollback bar, and UI-thread detach before async buffer/PTY disposal. Hardened `MainWindow.OnClosing` with re-entrancy-safe async PTY teardown and verified with Avalonia Headless UI regression tests in `tests/OmniXterm.UiTests`.
 - **M1-06** (`feat/m1-06-tabs-splits-tearoff-zen`): Completed Milestone M1 with pure-Core `SplitLayoutTreeService` + `SplitLayoutSpatialNavigator` (recursive H/V splits, 1/2/4/6/9 presets, NaN-safe clamping, 2D directional focus) and Avalonia `WorkspaceHostView`, `SplitPaneContainer`, and `WorkspaceWindowCoordinator` (pointer-captured tab drag tear-off, dock-in with rollback guards, exception-aggregating disposal, and Focus/Zen mode). Verified with unit and Avalonia Headless UI regression tests.
 - **M1-07** (`feat/m1-07-pane-pty-clipboard-and-shell-picker`): Unified per-pane PTY lifecycle via `WorkspacePaneSessionManager` across tabs, recursive splits, grid presets, tear-off/dock-in, and shutdown; wired `ILocalShellDetector` UI shell picker into `MainWindow` and `WorkspaceHostView`. Stabilized `TerminalControl` cursor blinking/contrast (`TerminalControl.Cursor.cs`, `TerminalPalette`) and smart right-click copy/paste, verified with Avalonia Headless UI and QA regression tests.
+- **M2-Gate** (`feat/m2-00-contracts-gate`): Locked zero-dependency M2 contracts in `OmniXterm.Contracts` (`Config`, `Sessions`, `Security`) covering `IAppDataPathResolver`, `ISessionRepository`, `ISessionInheritanceResolver`, `ISessionSearchService`, `ISessionImporter`, `IOpenSshConfigWatcher`, `ISessionLogger`, `IVaultService`, `ISecretProvider`, `ISecretRedactor`, `EnterprisePolicy`, and platform security abstractions. Verified with contract unit tests in `SessionsAndSecurityContractsTests.cs` and recorded M2-Gate decisions in `.agent/state/DECISIONS.md`.

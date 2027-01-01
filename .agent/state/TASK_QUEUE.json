@@ -168,7 +168,7 @@
       "milestone": "M2",
       "title": "Implement YAML sessions repository with folder inheritance, Portable mode and fuzzy search",
       "spec_files": ["docs/spec/FR-01.md", "docs/spec/FR-12.md", "docs/adr/ADR-005.md"],
-      "context_files": ["src/OmniXterm.Contracts/Sessions/", "src/OmniXterm.Core/"],
+      "context_files": ["src/OmniXterm.Contracts/Sessions/", "src/OmniXterm.Contracts/Config/", "src/OmniXterm.Core/"],
       "acceptance_criteria": [
         "Stores non-secret config in sessions.yaml; switches to ./data/ when portable.marker exists next to OmniXterm.exe",
         "Resolves effective session settings by merging folder hierarchy overrides",
@@ -182,7 +182,7 @@
       "milestone": "M2",
       "title": "Implement encrypted Vault (vault.oxv) with Argon2id, AES-256-GCM, Win10 DPAPI & auto-lock",
       "spec_files": ["docs/spec/FR-12.md", "docs/adr/ADR-005.md"],
-      "context_files": ["src/OmniXterm.Contracts/Security/ISecretProvider.cs", "src/OmniXterm.Core/Security/"],
+      "context_files": ["src/OmniXterm.Contracts/Security/", "src/OmniXterm.Contracts/Config/", "src/OmniXterm.Core/Security/"],
       "acceptance_criteria": [
         "Derives key with Argon2id (m=64MB, t=3, p=4), encrypts records with AES-256-GCM + unique 96-bit nonce + AAD",
         "Supports optional Win10 DPAPI / Windows Hello unlock, idle auto-lock, SessionSwitch lock and CryptographicOperations.ZeroMemory",
@@ -196,7 +196,7 @@
       "milestone": "M2",
       "title": "Implement external secret providers (Windows Credential Manager, KeePassXC KDBX v4, CLI hook)",
       "spec_files": ["docs/spec/FR-12.md"],
-      "context_files": ["src/OmniXterm.Contracts/Security/ISecretProvider.cs", "src/OmniXterm.Core/Security/"],
+      "context_files": ["src/OmniXterm.Contracts/Security/", "src/OmniXterm.Core/Security/"],
       "acceptance_criteria": [
         "Reads credentials via Win32 CredRead, KeePassXC .kdbx v4 reader and configurable external CLI command hook",
         "Secrets never leak to Serilog output or sessions.yaml"
@@ -209,7 +209,7 @@
       "milestone": "M2",
       "title": "Implement OpenSSH ~/.ssh/config live parser and importers (.mxtsessions, PuTTY, RDP, Ansible, CSV)",
       "spec_files": ["docs/spec/FR-01.md"],
-      "context_files": ["src/OmniXterm.Core/Import/"],
+      "context_files": ["src/OmniXterm.Contracts/Sessions/", "src/OmniXterm.Core/Import/"],
       "acceptance_criteria": [
         "Parses ~/.ssh/config including Include globs, Match, ProxyJump and updates via FileSystemWatcher",
         "Imports real MobaXterm .mxtsessions preserving folder tree, host, port and username",
@@ -223,7 +223,7 @@
       "milestone": "M2",
       "title": "Build Session Tree UI, Session Editor, Vault Unlock modal and Secret-Redacting Session Logger",
       "spec_files": ["docs/spec/FR-01.md", "docs/spec/FR-02.md"],
-      "context_files": ["src/OmniXterm.Core/", "src/OmniXterm.UI/"],
+      "context_files": ["src/OmniXterm.Contracts/Sessions/", "src/OmniXterm.Contracts/Security/", "src/OmniXterm.Core/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
         "Sidebar tree supports folders, tags, color badges, favorites, recent list and instant fuzzy filter",
         "Automatic session logging (Plain/ANSI/HTML) with templated filenames and SecretRedactingEnricher",

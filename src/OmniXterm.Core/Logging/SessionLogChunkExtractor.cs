@@ -12,14 +12,49 @@ internal sealed class SessionLogChunkExtractor
     private const int PemOverflowTailChars = 128;
 
     private readonly SessionLogSecretRedactor? _redactor;
+    private readonly PlainSessionLineBuffer? _plainLineBuffer;
+    private readonly StringBuilder? _plainCompletedLines;
     private bool _inOverflowPemBlock;
 
-    public SessionLogChunkExtractor(SessionLogSecretRedactor? redactor)
+    public SessionLogChunkExtractor(SessionLogSecretRedactor? redactor, bool enablePlainLineBuffer = false)
     {
         _redactor = redactor;
+        if (enablePlainLineBuffer)
+        {
+            _plainLineBuffer = new PlainSessionLineBuffer(redactor);
+            _plainCompletedLines = new StringBuilder(256);
+        }
+    }
+
+    public bool HasBufferedData =>
+        (_plainLineBuffer?.HasPendingLine ?? false) ||
+        (_plainCompletedLines is { Length: > 0 });
+
+    public void Clear()
+    {
+        _plainLineBuffer?.Clear();
+        _plainCompletedLines?.Clear();
+        _inOverflowPemBlock = false;
     }
 
     public string? Extract(StringBuilder pendingText, bool forceFlushAll)
+    {
+        StringBuilder source = pendingText;
+        if (_plainLineBuffer is not null && _plainCompletedLines is not null)
+        {
+            _plainLineBuffer.Process(pendingText, _plainCompletedLines);
+            if (forceFlushAll)
+            {
+                _plainLineBuffer.FlushCurrentLine(_plainCompletedLines, appendNewLine: false);
+            }
+
+            source = _plainCompletedLines;
+        }
+
+        return ExtractFromNormalizedBuffer(source, forceFlushAll);
+    }
+
+    private string? ExtractFromNormalizedBuffer(StringBuilder pendingText, bool forceFlushAll)
     {
         if (_inOverflowPemBlock)
         {
@@ -29,6 +64,11 @@ internal sealed class SessionLogChunkExtractor
         if (forceFlushAll)
         {
             return ExtractAllForFinalFlush(pendingText);
+        }
+
+        if (pendingText.Length == 0)
+        {
+            return null;
         }
 
         string snapshot = pendingText.ToString();
@@ -83,7 +123,9 @@ internal sealed class SessionLogChunkExtractor
             _inOverflowPemBlock = false;
             pendingText.Clear();
             pendingText.Append(snapshot, afterEndIndex, snapshot.Length - afterEndIndex);
-            return forceFlushAll ? ExtractAllForFinalFlush(pendingText) : Extract(pendingText, forceFlushAll: false);
+            return forceFlushAll
+                ? ExtractAllForFinalFlush(pendingText)
+                : ExtractFromNormalizedBuffer(pendingText, forceFlushAll: false);
         }
 
         if (forceFlushAll)

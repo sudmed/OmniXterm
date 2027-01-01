@@ -3,11 +3,13 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using OmniXterm.Contracts.Layout;
 using OmniXterm.Contracts.Protocols;
 using OmniXterm.Contracts.Terminal;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.Controls.Terminal;
 using OmniXterm.UI.ViewModels;
+using OmniXterm.UI.ViewModels.Sessions;
 using OmniXterm.UI.Views;
 using Xunit;
 using static OmniXterm.UiTests.WorkspaceUiTestHelpers;
@@ -141,12 +143,17 @@ public sealed class WorkspaceShellPickerQaTests
         LocalShellInfo gitBash = shells[2];
         LocalShellInfo wsl = shells[3];
 
-        FocusAndClickButton(window.LocalShellsPanel, $"SidebarShellButton_{wsl.Id}");
+        SessionTreeViewModel tree = Assert.IsType<SessionTreeViewModel>(
+            Assert.IsType<MainWindowViewModel>(window.DataContext).SessionTree);
+        SessionTreeNodeViewModel wslNode = Assert.Single(
+            tree.VisibleNodes,
+            n => n.IsLocalShell && n.LocalShell?.Id == wsl.Id);
+        await tree.ActivateNodeAsync(wslNode);
         await PumpAsync();
         Assert.Equal(wsl.DisplayName, window.Workspace.ActiveTab!.Title);
         AssertShellOptionsAndOutput(factory.Created[^1], wsl, window.Workspace.ActiveTerminalHost!, "SIDE_TAB");
 
-        FocusAndClickButton(window.LocalShellsPanel, $"SidebarShellSplitV_{cmd.Id}");
+        tree.RequestLocalShellSplit(SplitOrientation.Vertical, cmd);
         await PumpAsync();
         AssertShellOptionsAndOutput(factory.Created[^1], cmd, window.Workspace.ActiveTerminalHost!, "SIDE_SV");
 
@@ -168,7 +175,10 @@ public sealed class WorkspaceShellPickerQaTests
     private static void AssertShellsPopulatedInPickerAndSidebar(MainWindow window, IReadOnlyList<LocalShellInfo> shells)
     {
         Assert.Equal(shells.Count, window.DetectedShells.Count);
-        Assert.Equal(shells.Count, window.LocalShellsPanel.Children.Count);
+        SessionTreeViewModel tree = Assert.IsType<SessionTreeViewModel>(
+            Assert.IsType<MainWindowViewModel>(window.DataContext).SessionTree);
+        Assert.Equal(shells.Count, tree.LocalShells.Count);
+        Assert.Contains(tree.VisibleNodes, n => n.Kind == SessionTreeNodeKind.LocalShellsRoot);
 
         foreach (LocalShellInfo shell in shells)
         {
@@ -177,12 +187,10 @@ public sealed class WorkspaceShellPickerQaTests
                 m => AutomationProperties.GetAutomationId(m) == $"ShellMenuItem_{shell.Id}");
             Assert.Contains(shell.DisplayName, menuItem.Header?.ToString() ?? string.Empty, StringComparison.Ordinal);
 
-            Button sidebarButton = Assert.Single(
-                window.LocalShellsPanel.GetVisualDescendants().OfType<Button>(),
-                b => AutomationProperties.GetAutomationId(b) == $"SidebarShellButton_{shell.Id}");
-            Assert.Contains(
-                sidebarButton.GetVisualDescendants().OfType<TextBlock>(),
-                tb => string.Equals(tb.Text, shell.DisplayName, StringComparison.Ordinal));
+            SessionTreeNodeViewModel shellNode = Assert.Single(
+                tree.VisibleNodes,
+                n => n.IsLocalShell && n.LocalShell?.Id == shell.Id);
+            Assert.Equal(shell.DisplayName, shellNode.DisplayName);
         }
     }
 

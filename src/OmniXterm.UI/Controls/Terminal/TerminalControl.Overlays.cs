@@ -13,7 +13,8 @@ public sealed partial class TerminalControl
             return;
         }
 
-        IBrush brush = _palette.GetBrush(_palette.SelectionColor);
+        _palette.ResolveSelectionColors(out Color selectionBg, out _);
+        IBrush brush = _palette.GetBrush(selectionBg);
         int col = 0;
         while (col < columns)
         {
@@ -59,7 +60,13 @@ public sealed partial class TerminalControl
         }
     }
 
-    private void DrawCellDecorations(DrawingContext context, TerminalCell cell, int column, int viewportRow)
+    private void DrawCellDecorations(
+        DrawingContext context,
+        TerminalCell cell,
+        int column,
+        int viewportRow,
+        bool isSelected,
+        Color selectionFg)
     {
         const CellAttributes decorationMask =
             CellAttributes.Underline |
@@ -72,8 +79,17 @@ public sealed partial class TerminalControl
             return;
         }
 
-        _palette.ResolveCellColors(cell, out Color fg, out _);
-        Color lineColor = (cell.Attributes & CellAttributes.Hyperlink) != 0 ? _palette.HyperlinkColor : fg;
+        Color lineColor;
+        if (isSelected)
+        {
+            lineColor = selectionFg;
+        }
+        else
+        {
+            _palette.ResolveCellColors(cell, out Color fg, out _);
+            lineColor = (cell.Attributes & CellAttributes.Hyperlink) != 0 ? _palette.HyperlinkColor : fg;
+        }
+
         IBrush brush = _palette.GetBrush(lineColor);
         int span = Math.Max(1, (int)cell.Width);
         Rect cellRect = _metrics.GetCellRect(column, viewportRow, span);

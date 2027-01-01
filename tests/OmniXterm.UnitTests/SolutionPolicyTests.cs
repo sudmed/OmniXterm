@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using OmniXterm.Contracts;
 using OmniXterm.Core;
+using OmniXterm.Protocols.Ssh;
 using OmniXterm.Terminal.Core;
 using OmniXterm.UI;
 using Xunit;
@@ -131,6 +132,7 @@ public sealed partial class SolutionPolicyTests
             typeof(SessionDescriptor).Assembly,
             typeof(AppMetadata).Assembly,
             typeof(TerminalScreenBuffer).Assembly,
+            typeof(SshProtocolModule).Assembly,
         ];
 
         foreach (Assembly assembly in pureCoreAssemblies)

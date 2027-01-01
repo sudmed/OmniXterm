@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OmniXterm.Contracts.Security;
+using OmniXterm.UI.Icons;
 
 namespace OmniXterm.UI.ViewModels.Security;
 
@@ -56,6 +58,9 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
     private VaultSecretItemViewModel? _selectedSecret;
 
     [ObservableProperty]
+    private VaultSecretItemViewModel? _selectedSessionPassword;
+
+    [ObservableProperty]
     private string _keePassDatabasePath = string.Empty;
 
     [ObservableProperty]
@@ -63,6 +68,9 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _keePassMasterPassword = string.Empty;
+
+    [ObservableProperty]
+    private bool _isKeePassPasswordRevealed;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -84,11 +92,27 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<VaultSecretItemViewModel> Secrets { get; } = [];
 
+    public ObservableCollection<VaultSecretItemViewModel> SessionPasswords { get; } = [];
+
     public IReadOnlyList<SecretKind> AvailableSecretKinds { get; } = Enum.GetValues<SecretKind>();
 
     public bool IsCreateMode => !VaultExists;
 
     public bool IsLockedMode => VaultExists && !IsUnlocked;
+
+    public string VaultStateText => !VaultExists ? "Not created" : IsUnlocked ? "Unlocked" : "Locked";
+
+    public bool HasSelectedSecret => SelectedSecret is not null;
+
+    public bool HasSelectedSessionPassword => SelectedSessionPassword is not null;
+
+    public bool HasSessionPasswords => SessionPasswords.Count > 0;
+
+    public char KeePassPasswordMaskChar => IsKeePassPasswordRevealed ? '\0' : '●';
+
+    public StreamGeometry KeePassRevealIconGeometry => IsKeePassPasswordRevealed ? VectorIcons.EyeClosed : VectorIcons.EyeOpen;
+
+    public void ToggleKeePassPasswordReveal() => IsKeePassPasswordRevealed = !IsKeePassPasswordRevealed;
 
     public bool IsQuickUnlockSupported => _dataProtector?.IsSupported ?? false;
 
@@ -299,6 +323,16 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
 
+    partial void OnSelectedSecretChanged(VaultSecretItemViewModel? value) => OnPropertyChanged(nameof(HasSelectedSecret));
+
+    partial void OnSelectedSessionPasswordChanged(VaultSecretItemViewModel? value) => OnPropertyChanged(nameof(HasSelectedSessionPassword));
+
+    partial void OnIsKeePassPasswordRevealedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(KeePassPasswordMaskChar));
+        OnPropertyChanged(nameof(KeePassRevealIconGeometry));
+    }
+
     private void ClearMessages()
     {
         ErrorMessage = string.Empty;
@@ -312,6 +346,7 @@ public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
         IsQuickUnlockEnabled = _vaultService.IsQuickUnlockEnabled;
         OnPropertyChanged(nameof(IsCreateMode));
         OnPropertyChanged(nameof(IsLockedMode));
+        OnPropertyChanged(nameof(VaultStateText));
         OnPropertyChanged(nameof(CanTryQuickUnlock));
     }
 }

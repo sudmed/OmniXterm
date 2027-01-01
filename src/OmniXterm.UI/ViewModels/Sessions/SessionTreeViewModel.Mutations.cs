@@ -121,6 +121,27 @@ public sealed partial class SessionTreeViewModel
         RebuildVisibleNodes(selectId: SelectedNode?.Id);
     }
 
+    public async Task RenameNodeAsync(SessionTreeNodeViewModel node, string newName, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        string trimmed = newName?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed) || !node.IsEditable)
+        {
+            return;
+        }
+
+        if (node.IsFolder && node.Folder is not null)
+        {
+            await UpdateFolderAsync(node.Folder with { Name = trimmed }, ct).ConfigureAwait(true);
+            return;
+        }
+
+        if (node.Session is not null)
+        {
+            await SaveSessionAsync(node.Session with { Name = trimmed }, isNew: false, ct).ConfigureAwait(true);
+        }
+    }
+
     public async Task<int> MergeImportedResultAsync(ImportResult imported, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(imported);

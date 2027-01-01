@@ -18,7 +18,9 @@ public sealed partial class VaultModalViewModel
         _vaultService.LockStateChanged -= OnVaultLockStateChanged;
         ClearSensitiveInputs();
         Secrets.Clear();
+        SessionPasswords.Clear();
         SelectedSecret = null;
+        SelectedSessionPassword = null;
     }
 
     public void ClearSensitiveInputs()
@@ -70,9 +72,130 @@ public sealed partial class VaultModalViewModel
     {
         ClearSensitiveInputs();
         Secrets.Clear();
+        SessionPasswords.Clear();
         SelectedSecret = null;
+        SelectedSessionPassword = null;
         SyncVaultFlags();
+        OnPropertyChanged(nameof(HasSessionPasswords));
         StatusMessage = "Vault locked and keys zeroed in memory.";
+    }
+
+    public async Task<bool> SaveCredentialAsync(
+        string? existingId,
+        string name,
+        SecretKind kind,
+        string? username,
+        string secretValue,
+        CancellationToken ct = default)
+    {
+        ClearMessages();
+        string trimmedName = name?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmedName))
+        {
+            ErrorMessage = "Credential name is required.";
+            return false;
+        }
+
+        if (string.IsNullOrEmpty(secretValue))
+        {
+            ErrorMessage = "Password or passphrase is required.";
+            return false;
+        }
+
+        string resolvedId = string.IsNullOrWhiteSpace(existingId)
+            ? $"cred-{Guid.NewGuid():N}"[..15]
+            : existingId.Trim();
+
+        byte[] secretBytes = Encoding.UTF8.GetBytes(secretValue);
+        IsBusy = true;
+        try
+        {
+            await _vaultService.SetSecretAsync(
+                resolvedId,
+                trimmedName,
+                kind,
+                string.IsNullOrWhiteSpace(username) ? null : username.Trim(),
+                secretBytes,
+                ct).ConfigureAwait(true);
+
+            await RefreshSecretsAsync(ct).ConfigureAwait(true);
+            SelectedSecret = Secrets.FirstOrDefault(s => string.Equals(s.Id, resolvedId, StringComparison.Ordinal));
+            StatusMessage = $"Saved credential '{trimmedName}'.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to save credential: {ex.Message}";
+            return false;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(secretBytes);
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> DeleteSelectedSessionPasswordAsync(CancellationToken ct = default)
+    {
+        if (SelectedSessionPassword is null)
+        {
+            return false;
+        }
+
+        ClearMessages();
+        string id = SelectedSessionPassword.Id;
+        string name = SelectedSessionPassword.Name;
+        IsBusy = true;
+        try
+        {
+            await _vaultService.DeleteSecretAsync(id, ct).ConfigureAwait(true);
+            SelectedSessionPassword = null;
+            await RefreshSecretsAsync(ct).ConfigureAwait(true);
+            StatusMessage = $"Deleted session password '{name}'.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to delete session password: {ex.Message}";
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> ClearAllSessionPasswordsAsync(CancellationToken ct = default)
+    {
+        if (SessionPasswords.Count == 0)
+        {
+            return false;
+        }
+
+        ClearMessages();
+        string[] ids = SessionPasswords.Select(static s => s.Id).ToArray();
+        IsBusy = true;
+        try
+        {
+            foreach (string id in ids)
+            {
+                await _vaultService.DeleteSecretAsync(id, ct).ConfigureAwait(true);
+            }
+
+            SelectedSessionPassword = null;
+            await RefreshSecretsAsync(ct).ConfigureAwait(true);
+            StatusMessage = $"Cleared {ids.Length} session password(s).";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to clear session passwords: {ex.Message}";
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     public async Task<bool> SaveSecretAsync(CancellationToken ct = default)
@@ -152,7 +275,7 @@ public sealed partial class VaultModalViewModel
         ClearMessages();
         if (string.IsNullOrWhiteSpace(KeePassDatabasePath))
         {
-            ErrorMessage = "Select a KeePassXC (.kdbx) v4 database file.";
+            ErrorMessage = "Select a KeePass (.kdbx) v4 database file.";
             return false;
         }
 
@@ -186,15 +309,24 @@ public sealed partial class VaultModalViewModel
     public async Task RefreshSecretsAsync(CancellationToken ct = default)
     {
         Secrets.Clear();
+        SessionPasswords.Clear();
         if (!_vaultService.IsUnlocked)
         {
+            OnPropertyChanged(nameof(HasSessionPasswords));
             return;
         }
 
         IReadOnlyList<SecretMetadata> items = await _vaultService.ListSecretsAsync(ct).ConfigureAwait(true);
         foreach (SecretMetadata meta in items)
         {
-            Secrets.Add(VaultSecretItemViewModel.FromMetadata(meta));
+            VaultSecretItemViewModel vmItem = VaultSecretItemViewModel.FromMetadata(meta);
+            Secrets.Add(vmItem);
+            if (meta.Kind == SecretKind.Password)
+            {
+                SessionPasswords.Add(vmItem);
+            }
         }
+
+        OnPropertyChanged(nameof(HasSessionPasswords));
     }
 }

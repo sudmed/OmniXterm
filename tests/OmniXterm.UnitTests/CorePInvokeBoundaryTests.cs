@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using OmniXterm.Contracts;
 using OmniXterm.Core;
 using OmniXterm.Protocols.Local.ConPty;
+using OmniXterm.Protocols.Ssh;
 using OmniXterm.Terminal.Core.Buffer;
 using OmniXterm.UI;
 using Xunit;
@@ -26,6 +27,7 @@ public sealed class CorePInvokeBoundaryTests
             typeof(SessionDescriptor).Assembly,
             typeof(AppMetadata).Assembly,
             typeof(TerminalScreenBuffer).Assembly,
+            typeof(SshProtocolModule).Assembly,
         ];
 
         var violations = new List<string>();

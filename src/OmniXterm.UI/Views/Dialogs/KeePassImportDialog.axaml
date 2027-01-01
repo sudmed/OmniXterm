@@ -1,0 +1,92 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Security"
+        x:Class="OmniXterm.UI.Views.Dialogs.KeePassImportDialog"
+        x:DataType="vm:VaultModalViewModel"
+        Title="Import KeePass (.kdbx v4)"
+        Width="440"
+        SizeToContent="Height"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#1E1E1E"
+        Foreground="#E6E6E6">
+  <StackPanel Margin="14" Spacing="10">
+    <TextBlock Text="Import credentials from a KeePass (.kdbx v4) database into the unlocked OmniXterm vault."
+               FontSize="12"
+               Foreground="#B0B0B0"
+               TextWrapping="Wrap" />
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="Database file (.kdbx)" FontSize="12" Foreground="#CCCCCC" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <TextBox Grid.Column="0"
+                 Text="{Binding KeePassDatabasePath}"
+                 FontSize="12"
+                 Watermark="Select database.kdbx" />
+        <Button Grid.Column="1" Content="Browse..." FontSize="12" Padding="10,4" Click="OnBrowseKeePassClick" />
+      </Grid>
+    </StackPanel>
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="Key file (optional)" FontSize="12" Foreground="#CCCCCC" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <TextBox Grid.Column="0"
+                 Text="{Binding KeePassKeyFilePath}"
+                 FontSize="12"
+                 Watermark="Optional key file path" />
+        <Button Grid.Column="1" Content="Browse..." FontSize="12" Padding="10,4" Click="OnBrowseKeyFileClick" />
+      </Grid>
+    </StackPanel>
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="Database master password" FontSize="12" Foreground="#CCCCCC" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <TextBox Grid.Column="0"
+                 Text="{Binding KeePassMasterPassword}"
+                 PasswordChar="{Binding KeePassPasswordMaskChar}"
+                 FontSize="12"
+                 Watermark="Enter KeePass master password" />
+        <Button Grid.Column="1"
+                Width="32"
+                Height="30"
+                Padding="0"
+                Background="#2D2D30"
+                BorderBrush="#3F3F46"
+                BorderThickness="1"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center"
+                Click="OnToggleRevealClick">
+          <PathIcon Data="{Binding KeePassRevealIconGeometry}"
+                    Width="15"
+                    Height="15"
+                    Foreground="#D4D4D4" />
+        </Button>
+      </Grid>
+    </StackPanel>
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8"
+                Margin="0,4,0,0">
+      <Button Content="Cancel"
+              IsCancel="True"
+              MinWidth="76"
+              FontSize="12"
+              Padding="12,5"
+              Click="OnCancelClick" />
+      <Button x:Name="ConfirmKeePassImportButton"
+              AutomationProperties.AutomationId="ConfirmKeePassImportButton"
+              Content="Import"
+              IsDefault="True"
+              IsEnabled="{Binding !IsBusy}"
+              MinWidth="84"
+              FontSize="12"
+              Padding="14,5"
+              Background="#0E639C"
+              Foreground="#FFFFFF"
+              Click="OnImportClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

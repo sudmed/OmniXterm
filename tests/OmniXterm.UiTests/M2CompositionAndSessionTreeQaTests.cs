@@ -277,13 +277,13 @@ public sealed class M2CompositionAndSessionTreeQaTests
             // Verify virtualization panel is active
             Assert.IsType<VirtualizingStackPanel>(window.SessionTreeView.TreeListBox.ItemsPanelRoot);
             Assert.Equal(10_000, tree.TotalSessionCount);
-            Assert.Equal(10_050, tree.VisibleNodes.Count);
+            Assert.Equal(10_051, tree.VisibleNodes.Count);
 
             // Collapse one folder (200 children) and confirm immediate projection reduction
             tree.ToggleFolderExpanded("f-0");
-            Assert.Equal(9_850, tree.VisibleNodes.Count);
+            Assert.Equal(9_851, tree.VisibleNodes.Count);
             tree.ToggleFolderExpanded("f-0");
-            Assert.Equal(10_050, tree.VisibleNodes.Count);
+            Assert.Equal(10_051, tree.VisibleNodes.Count);
 
             // Filter by prod tag
             var sw = Stopwatch.StartNew();
@@ -304,7 +304,7 @@ public sealed class M2CompositionAndSessionTreeQaTests
             // Clear search restores full tree
             tree.SearchQuery = string.Empty;
             FlushUi();
-            Assert.Equal(10_050, tree.VisibleNodes.Count);
+            Assert.Equal(10_051, tree.VisibleNodes.Count);
         }
         finally
         {

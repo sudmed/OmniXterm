@@ -8,6 +8,8 @@
         Height="520"
         MinWidth="480"
         MinHeight="420"
+        CanMinimize="False"
+        CanMaximize="False"
         WindowStartupLocation="CenterOwner"
         Background="#1E1E1E"
         Foreground="#E6E6E6">

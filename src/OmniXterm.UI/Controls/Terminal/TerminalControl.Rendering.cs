@@ -51,7 +51,7 @@ public sealed partial class TerminalControl
         RenderRowBackgrounds(context, rowCells, viewportRow);
         RenderRowSelectionOverlay(context, absoluteLine, viewportRow, copied);
         RenderRowSearchOverlays(context, absoluteLine, viewportRow, copied);
-        RenderRowTextAndDecorations(context, rowCells, viewportRow);
+        RenderRowTextAndDecorations(context, rowCells, absoluteLine, viewportRow);
     }
 
     private void ApplyRowHighlights(Span<TerminalCell> rowCells)
@@ -99,40 +99,68 @@ public sealed partial class TerminalControl
         }
     }
 
-    private void RenderRowTextAndDecorations(DrawingContext context, ReadOnlySpan<TerminalCell> rowCells, int viewportRow)
+    private void RenderRowTextAndDecorations(
+        DrawingContext context,
+        ReadOnlySpan<TerminalCell> rowCells,
+        long absoluteLine,
+        int viewportRow)
     {
+        bool hasSelection = _selection.HasSelection;
+        _palette.ResolveSelectionColors(out _, out Color selectionFg);
+
         int col = 0;
         while (col < rowCells.Length)
         {
             TerminalCell cell = rowCells[col];
+            bool cellSelected = hasSelection && _selection.IsCellSelected(absoluteLine, col);
             if (ShouldSkipCellForText(cell))
             {
-                DrawCellDecorations(context, cell, col, viewportRow);
+                DrawCellDecorations(context, cell, col, viewportRow, cellSelected, selectionFg);
                 col++;
                 continue;
             }
 
-            _palette.ResolveCellColors(cell, out Color fg, out _);
+            Color fg = ResolveRenderedForeground(cell, cellSelected, selectionFg);
             CellAttributes styleAttrs = cell.Attributes & (CellAttributes.Bold | CellAttributes.Italic);
             IGlyphTypeface? glyphTypeface = _textShaper.ResolveGlyphTypeface(cell.Rune, styleAttrs);
             int runStart = col;
             col++;
 
-            while (col < rowCells.Length && CanExtendTextRun(rowCells[col], fg, styleAttrs, glyphTypeface))
+            while (col < rowCells.Length)
             {
+                bool nextSelected = hasSelection && _selection.IsCellSelected(absoluteLine, col);
+                if (!CanExtendTextRun(rowCells[col], nextSelected, selectionFg, fg, styleAttrs, glyphTypeface))
+                {
+                    break;
+                }
+
                 col++;
             }
 
             DrawTextRun(context, rowCells, runStart, col - runStart, viewportRow, fg, glyphTypeface);
             for (int d = runStart; d < col; d++)
             {
-                DrawCellDecorations(context, rowCells[d], d, viewportRow);
+                bool decSelected = hasSelection && _selection.IsCellSelected(absoluteLine, d);
+                DrawCellDecorations(context, rowCells[d], d, viewportRow, decSelected, selectionFg);
             }
         }
     }
 
+    private Color ResolveRenderedForeground(TerminalCell cell, bool isSelected, Color selectionFg)
+    {
+        if (isSelected)
+        {
+            return selectionFg;
+        }
+
+        _palette.ResolveCellColors(cell, out Color fg, out _);
+        return fg;
+    }
+
     private bool CanExtendTextRun(
         TerminalCell candidate,
+        bool candidateSelected,
+        Color selectionFg,
         Color expectedFg,
         CellAttributes expectedStyle,
         IGlyphTypeface? expectedTypeface)
@@ -147,7 +175,7 @@ public sealed partial class TerminalControl
             return false;
         }
 
-        _palette.ResolveCellColors(candidate, out Color candidateFg, out _);
+        Color candidateFg = ResolveRenderedForeground(candidate, candidateSelected, selectionFg);
         if (candidateFg != expectedFg)
         {
             return false;

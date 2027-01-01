@@ -11,6 +11,7 @@ public sealed partial class SessionEditorWindow : Window
     public SessionEditorWindow()
     {
         InitializeComponent();
+        Win32ModalChrome.ConfigureModal(this, canResize: true);
     }
 
     public SessionEditorWindow(SessionEditorViewModel viewModel)
@@ -25,8 +26,7 @@ public sealed partial class SessionEditorWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        nint hwnd = TryGetPlatformHandle()?.Handle ?? nint.Zero;
-        _ = Win32DwmInterop.TryApplyDarkTitleBar(hwnd, true);
+        _ = Win32ModalChrome.ApplyDarkTitleBar(this);
         SessionNameTextBox.Focus();
     }
 

@@ -1,5 +1,7 @@
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using OmniXterm.Contracts.Layout;
+using OmniXterm.Contracts.Protocols;
 using OmniXterm.Contracts.Security;
 using OmniXterm.Contracts.Sessions;
 using OmniXterm.Core.Sessions;
@@ -14,13 +16,20 @@ public sealed partial class SessionTreeViewModel : ObservableObject, IDisposable
     private readonly ISessionSearchService _searchService;
     private readonly IOpenSshConfigWatcher? _openSshWatcher;
     private readonly IVaultService? _vaultService;
-    private readonly HashSet<string> _expandedFolderIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _expandedFolderIds = new(StringComparer.Ordinal)
+    {
+        SessionTreeProjectionBuilder.UserSessionsRootId,
+        SessionTreeProjectionBuilder.LocalShellsFolderId,
+    };
 
     private SessionTreeSnapshot _persistedSnapshot = SessionTreeSnapshot.Empty;
     private OpenSshConfigSnapshot? _openSshSnapshot;
+    private IReadOnlyList<LocalShellInfo> _localShells = Array.Empty<LocalShellInfo>();
+    private LocalShellInfo? _defaultLocalShell;
     private bool _disposed;
 
     [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private string _homeFilterQuery = string.Empty;
     [ObservableProperty] private string _quickConnectInput = string.Empty;
     [ObservableProperty] private SessionTreeFilterMode _filterMode = SessionTreeFilterMode.All;
     [ObservableProperty] private SessionTreeNodeViewModel? _selectedNode;
@@ -64,6 +73,14 @@ public sealed partial class SessionTreeViewModel : ObservableObject, IDisposable
 
     public RangeObservableCollection<SessionTreeNodeViewModel> VisibleNodes { get; } = [];
 
+    public RangeObservableCollection<SessionTreeNodeViewModel> HomeRecentSessions { get; } = [];
+
+    public bool HasSearchQuery => !string.IsNullOrWhiteSpace(SearchQuery);
+
+    public bool HasHomeRecentSessions => HomeRecentSessions.Count > 0;
+
+    public IReadOnlyList<LocalShellInfo> LocalShells => _localShells;
+
     public SessionTreeSnapshot PersistedSnapshot => _persistedSnapshot;
 
     public SessionTreeSnapshot EffectiveSnapshot =>
@@ -79,7 +96,32 @@ public sealed partial class SessionTreeViewModel : ObservableObject, IDisposable
 
     public event Action<SessionDefinition, EffectiveSession>? SessionLaunchRequested;
 
+    public event Action<LocalShellInfo>? LocalShellLaunchRequested;
+
+    public event Action<SplitOrientation, LocalShellInfo>? LocalShellSplitRequested;
+
+    public event Action<LocalShellInfo>? LocalShellSetDefaultRequested;
+
     public event Action<string>? StatusMessageChanged;
+
+    public void UpdateLocalShells(IReadOnlyList<LocalShellInfo> shells, LocalShellInfo? defaultShell)
+    {
+        _localShells = shells ?? Array.Empty<LocalShellInfo>();
+        _defaultLocalShell = defaultShell;
+        RebuildVisibleNodes();
+    }
+
+    public void RequestLocalShellSplit(SplitOrientation orientation, LocalShellInfo shell)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        LocalShellSplitRequested?.Invoke(orientation, shell);
+    }
+
+    public void RequestSetDefaultLocalShell(LocalShellInfo shell)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        LocalShellSetDefaultRequested?.Invoke(shell);
+    }
 
     public void ReportStatus(string message)
     {
@@ -166,6 +208,12 @@ public sealed partial class SessionTreeViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (node.IsLocalShell && node.LocalShell is not null)
+        {
+            LocalShellLaunchRequested?.Invoke(node.LocalShell);
+            return;
+        }
+
         if (node.Session is null)
         {
             return;
@@ -218,7 +266,51 @@ public sealed partial class SessionTreeViewModel : ObservableObject, IDisposable
         }
     }
 
-    partial void OnSearchQueryChanged(string value) => RebuildVisibleNodes();
+    public async Task<bool> ExecuteUnifiedInputEnterAsync(CancellationToken ct = default)
+    {
+        string input = SearchQuery.Trim();
+        if (string.IsNullOrEmpty(input))
+        {
+            return false;
+        }
+
+        bool looksLikeDirectTarget =
+            input.Contains('@', StringComparison.Ordinal) ||
+            input.Contains("://", StringComparison.Ordinal) ||
+            input.Contains(':', StringComparison.Ordinal) ||
+            input.Contains(' ', StringComparison.Ordinal) ||
+            input.Equals("local", StringComparison.OrdinalIgnoreCase) ||
+            input.Equals("pwsh", StringComparison.OrdinalIgnoreCase) ||
+            input.Equals("cmd", StringComparison.OrdinalIgnoreCase) ||
+            input.Equals("wsl", StringComparison.OrdinalIgnoreCase);
+
+        if (!looksLikeDirectTarget)
+        {
+            SessionTreeNodeViewModel? firstMatch = VisibleNodes.FirstOrDefault(static n => n.IsSession);
+            if (firstMatch is not null)
+            {
+                await ActivateNodeAsync(firstMatch, ct).ConfigureAwait(true);
+                return true;
+            }
+        }
+
+        QuickConnectInput = input;
+        bool launched = TryLaunchQuickConnect();
+        if (launched)
+        {
+            SearchQuery = string.Empty;
+        }
+
+        return launched;
+    }
+
+    partial void OnSearchQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSearchQuery));
+        RebuildVisibleNodes();
+    }
+
+    partial void OnHomeFilterQueryChanged(string value) => RebuildHomeRecentSessions();
 
     partial void OnFilterModeChanged(SessionTreeFilterMode value)
     {
@@ -242,10 +334,13 @@ public sealed partial class SessionTreeViewModel : ObservableObject, IDisposable
             _searchService,
             FilterMode,
             SearchQuery,
-            _expandedFolderIds);
+            _expandedFolderIds,
+            _localShells,
+            _defaultLocalShell);
 
         string? desiredId = selectId ?? SelectedNode?.Id;
         VisibleNodes.ReplaceAll(nodes);
+        RebuildHomeRecentSessions(merged);
         TotalSessionCount = merged.Sessions.Count;
         FavoriteCount = SessionTreeOperations.GetFavorites(merged).Count;
         RecentCount = SessionTreeOperations.GetRecentSessions(merged).Count;
@@ -260,6 +355,15 @@ public sealed partial class SessionTreeViewModel : ObservableObject, IDisposable
         {
             SelectedNode = null;
         }
+    }
+
+    private void RebuildHomeRecentSessions(SessionTreeSnapshot? snapshot = null)
+    {
+        IReadOnlyList<SessionTreeNodeViewModel> recent = SessionTreeProjectionBuilder.BuildRecentNodes(
+            snapshot ?? EffectiveSnapshot,
+            HomeFilterQuery);
+        HomeRecentSessions.ReplaceAll(recent);
+        OnPropertyChanged(nameof(HasHomeRecentSessions));
     }
 
     private string ResolveEmptyStateText()

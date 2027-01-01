@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
 using OmniXterm.UI.Platform;
 using OmniXterm.UI.ViewModels.Security;
 
@@ -12,6 +11,7 @@ public sealed partial class VaultDialog : Window
     public VaultDialog()
     {
         InitializeComponent();
+        Win32ModalChrome.ConfigureModal(this, canResize: false);
     }
 
     public VaultDialog(VaultModalViewModel viewModel)
@@ -26,8 +26,7 @@ public sealed partial class VaultDialog : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        nint hwnd = TryGetPlatformHandle()?.Handle ?? nint.Zero;
-        _ = Win32DwmInterop.TryApplyDarkTitleBar(hwnd, true);
+        _ = Win32ModalChrome.ApplyDarkTitleBar(this);
 
         if (ViewModel is not null)
         {
@@ -52,11 +51,37 @@ public sealed partial class VaultDialog : Window
 
     private void OnLockVaultClick(object? sender, RoutedEventArgs e) => ViewModel?.LockVault();
 
-    private void OnSaveSecretClick(object? sender, RoutedEventArgs e) =>
-        RunViewModelAction(vm => vm.SaveSecretAsync());
+    private void OnNewCredentialClick(object? sender, RoutedEventArgs e) =>
+        _ = RunSafeAsync(() => OpenCredentialEditorAsync(existing: null));
+
+    private void OnEditCredentialClick(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel?.SelectedSecret is { } selected)
+        {
+            _ = RunSafeAsync(() => OpenCredentialEditorAsync(selected));
+        }
+    }
 
     private void OnDeleteSecretClick(object? sender, RoutedEventArgs e) =>
         RunViewModelAction(vm => vm.DeleteSelectedSecretAsync());
+
+    private void OnDeleteSessionPasswordClick(object? sender, RoutedEventArgs e) =>
+        RunViewModelAction(vm => vm.DeleteSelectedSessionPasswordAsync());
+
+    private void OnClearAllSessionPasswordsClick(object? sender, RoutedEventArgs e) =>
+        RunViewModelAction(vm => vm.ClearAllSessionPasswordsAsync());
+
+    private void OnOpenKeePassImportClick(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } vm)
+        {
+            _ = RunSafeAsync(async () =>
+            {
+                var importDialog = new KeePassImportDialog(vm);
+                _ = await importDialog.ShowDialog<bool>(this).ConfigureAwait(true);
+            });
+        }
+    }
 
     private void OnEnableQuickUnlockClick(object? sender, RoutedEventArgs e) =>
         RunViewModelAction(vm => vm.SetQuickUnlockAsync(enable: true));
@@ -67,48 +92,34 @@ public sealed partial class VaultDialog : Window
     private void OnRotatePasswordClick(object? sender, RoutedEventArgs e) =>
         RunViewModelAction(vm => vm.RotateMasterPasswordAsync());
 
-    private void OnImportKeePassClick(object? sender, RoutedEventArgs e) =>
-        RunViewModelAction(vm => vm.ImportKeePassAsync());
-
-    private void OnBrowseKeePassClick(object? sender, RoutedEventArgs e) =>
-        _ = RunSafeAsync(() => PickFileAsync(
-            "Select KeePassXC (.kdbx) Database",
-            [new FilePickerFileType("KeePass Database (*.kdbx)") { Patterns = ["*.kdbx"] }],
-            path => { if (ViewModel is not null) ViewModel.KeePassDatabasePath = path; }));
-
-    private void OnBrowseKeyFileClick(object? sender, RoutedEventArgs e) =>
-        _ = RunSafeAsync(() => PickFileAsync(
-            "Select KeePass Key File",
-            [FilePickerFileTypes.All],
-            path => { if (ViewModel is not null) ViewModel.KeePassKeyFilePath = path; }));
-
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+
+    private async Task OpenCredentialEditorAsync(VaultSecretItemViewModel? existing)
+    {
+        if (ViewModel is null)
+        {
+            return;
+        }
+
+        var editorVm = new CredentialEditorViewModel(existing);
+        var editorDialog = new CredentialEditorDialog(editorVm);
+        CredentialEditorResult? result = await editorDialog.ShowDialog<CredentialEditorResult?>(this).ConfigureAwait(true);
+        if (result is not null)
+        {
+            await ViewModel.SaveCredentialAsync(
+                result.ExistingId,
+                result.Name,
+                result.Kind,
+                result.Username,
+                result.SecretValue).ConfigureAwait(true);
+        }
+    }
 
     private void RunViewModelAction(Func<VaultModalViewModel, Task> action)
     {
         if (ViewModel is { } vm)
         {
             _ = RunSafeAsync(() => action(vm));
-        }
-    }
-
-    private async Task PickFileAsync(
-        string title,
-        IReadOnlyList<FilePickerFileType> filters,
-        Action<string> onSelected)
-    {
-        IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(
-            new FilePickerOpenOptions
-            {
-                Title = title,
-                AllowMultiple = false,
-                FileTypeFilter = filters,
-            }).ConfigureAwait(true);
-
-        string? localPath = files.FirstOrDefault()?.TryGetLocalPath();
-        if (!string.IsNullOrWhiteSpace(localPath))
-        {
-            onSelected(localPath);
         }
     }
 

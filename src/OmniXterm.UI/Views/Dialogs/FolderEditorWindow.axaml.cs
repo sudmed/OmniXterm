@@ -11,6 +11,7 @@ public sealed partial class FolderEditorWindow : Window
     public FolderEditorWindow()
     {
         InitializeComponent();
+        Win32ModalChrome.ConfigureModal(this, canResize: false);
     }
 
     public FolderEditorWindow(FolderEditorViewModel viewModel)
@@ -25,9 +26,18 @@ public sealed partial class FolderEditorWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        nint hwnd = TryGetPlatformHandle()?.Handle ?? nint.Zero;
-        _ = Win32DwmInterop.TryApplyDarkTitleBar(hwnd, true);
+        _ = Win32ModalChrome.ApplyDarkTitleBar(this);
         FolderNameTextBox.Focus();
+        FolderNameTextBox.SelectAll();
+    }
+
+    private void OnColorSwatchClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: FolderColorOption option } && ViewModel is not null)
+        {
+            ViewModel.SelectPresetColor(option.Hex);
+            FolderColorPickerButton.Flyout?.Hide();
+        }
     }
 
     private void OnSaveClick(object? sender, RoutedEventArgs e)

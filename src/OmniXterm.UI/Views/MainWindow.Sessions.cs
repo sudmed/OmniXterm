@@ -27,6 +27,16 @@ public sealed partial class MainWindow
 
     public void ToggleSidebarCollapsed() => SetSidebarCollapsed(!_isSidebarCollapsed);
 
+    public void SetHomeViewVisible(bool visible)
+    {
+        bool effective = visible || WorkspaceHost.Tabs.Count == 0;
+        WorkspaceHomeContainer.IsVisible = effective;
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.IsHomeViewVisible = effective;
+        }
+    }
+
     public async Task OpenNewSessionDialogAsync(string? defaultFolderId = null)
     {
         if (DataContext is not MainWindowViewModel { SessionTree: { } tree } || _compositionRoot is null)
@@ -112,6 +122,24 @@ public sealed partial class MainWindow
         }
     }
 
+    public async Task OpenRenameNodeDialogAsync(SessionTreeNodeViewModel node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!node.IsEditable || DataContext is not MainWindowViewModel { SessionTree: { } tree })
+        {
+            return;
+        }
+
+        string kind = node.IsFolder ? "Folder" : "Session";
+        var renameVm = new RenameNodeViewModel(kind, node.DisplayName);
+        var dialog = new RenameNodeDialog(renameVm);
+        string? newName = await dialog.ShowDialog<string?>(this).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(newName))
+        {
+            await tree.RenameNodeAsync(node, newName).ConfigureAwait(true);
+        }
+    }
+
     public async Task OpenImportSessionsDialogAsync()
     {
         if (DataContext is not MainWindowViewModel { SessionTree: { } tree } || _compositionRoot is null)
@@ -159,13 +187,16 @@ public sealed partial class MainWindow
         SessionTreeControl.NewSessionRequested += OnSessionTreeNewSessionRequested;
         SessionTreeControl.NewFolderRequested += OnSessionTreeNewFolderRequested;
         SessionTreeControl.EditNodeRequested += OnSessionTreeEditNodeRequested;
+        SessionTreeControl.RenameNodeRequested += OnSessionTreeRenameNodeRequested;
         SessionTreeControl.ImportRequested += OnSessionTreeImportRequested;
-        SessionTreeControl.VaultRequested += OnSessionTreeVaultRequested;
-        SessionTreeControl.CollapseSidebarRequested += ToggleSidebarCollapsed;
+        WorkspaceHomeControl.StartLocalTerminalRequested += OnHomeStartLocalTerminalRequested;
 
         if (DataContext is MainWindowViewModel { SessionTree: { } tree })
         {
             tree.SessionLaunchRequested += OnSessionLaunchRequested;
+            tree.LocalShellLaunchRequested += OnLocalShellLaunchRequested;
+            tree.LocalShellSplitRequested += OnLocalShellSplitRequested;
+            tree.LocalShellSetDefaultRequested += OnLocalShellSetDefaultRequested;
         }
     }
 
@@ -175,13 +206,16 @@ public sealed partial class MainWindow
         SessionTreeControl.NewSessionRequested -= OnSessionTreeNewSessionRequested;
         SessionTreeControl.NewFolderRequested -= OnSessionTreeNewFolderRequested;
         SessionTreeControl.EditNodeRequested -= OnSessionTreeEditNodeRequested;
+        SessionTreeControl.RenameNodeRequested -= OnSessionTreeRenameNodeRequested;
         SessionTreeControl.ImportRequested -= OnSessionTreeImportRequested;
-        SessionTreeControl.VaultRequested -= OnSessionTreeVaultRequested;
-        SessionTreeControl.CollapseSidebarRequested -= ToggleSidebarCollapsed;
+        WorkspaceHomeControl.StartLocalTerminalRequested -= OnHomeStartLocalTerminalRequested;
 
         if (DataContext is MainWindowViewModel { SessionTree: { } tree })
         {
             tree.SessionLaunchRequested -= OnSessionLaunchRequested;
+            tree.LocalShellLaunchRequested -= OnLocalShellLaunchRequested;
+            tree.LocalShellSplitRequested -= OnLocalShellSplitRequested;
+            tree.LocalShellSetDefaultRequested -= OnLocalShellSetDefaultRequested;
         }
     }
 
@@ -195,6 +229,7 @@ public sealed partial class MainWindow
         try
         {
             await tree.LoadAsync(_lifetimeCts.Token).ConfigureAwait(true);
+            SyncLocalShellsToTree(WorkspaceHost.DetectedShells);
             if (_compositionRoot is not null)
             {
                 _ = _compositionRoot.StartBackgroundServicesAsync();
@@ -218,6 +253,7 @@ public sealed partial class MainWindow
     {
         if (session.Protocol == ProtocolType.LocalShell)
         {
+            SetHomeViewVisible(false);
             LocalShellInfo? matched = FindMatchingLocalShell(session);
             WorkspaceHost.CreateNewTab(session.Name, select: true, shell: matched);
             SetStatus($"Opened local shell session '{session.Name}'.");
@@ -283,7 +319,7 @@ public sealed partial class MainWindow
 
     private static string? ResolveSelectedFolderId(SessionTreeViewModel tree)
     {
-        if (tree.SelectedNode is null || tree.SelectedNode.IsReadOnly)
+        if (tree.SelectedNode is null || tree.SelectedNode.IsReadOnly || tree.SelectedNode.IsVirtualRoot)
         {
             return null;
         }
@@ -301,20 +337,60 @@ public sealed partial class MainWindow
 
     private void OnToggleSidebarClick(object? sender, RoutedEventArgs e) => ToggleSidebarCollapsed();
 
+    private void OnActivitySessionsClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel { SessionTree: { } tree } vm)
+        {
+            tree.SetFilterMode(SessionTreeFilterMode.All);
+            vm.RefreshActivityRailState();
+        }
+    }
+
+    private void OnActivityFavoritesClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel { SessionTree: { } tree } vm)
+        {
+            tree.SetFilterMode(SessionTreeFilterMode.Favorites);
+            vm.RefreshActivityRailState();
+        }
+    }
+
+    private void OnActivityHomeClick(object? sender, RoutedEventArgs e)
+    {
+        SetHomeViewVisible(!IsHomeViewVisible);
+    }
+
+    private void OnHomeStartLocalTerminalRequested()
+    {
+        SetHomeViewVisible(false);
+        if (WorkspaceHost.SelectedDefaultShell is { } shell)
+        {
+            WorkspaceHost.OpenShellTab(shell);
+        }
+        else
+        {
+            WorkspaceHost.CreateNewTab();
+        }
+    }
+
     private void OnStatusImportClick(object? sender, RoutedEventArgs e) => OnSessionTreeImportRequested();
 
-    private void OnStatusVaultClick(object? sender, RoutedEventArgs e) => OnSessionTreeVaultRequested();
+    private void OnStatusVaultClick(object? sender, RoutedEventArgs e) =>
+        _ = RunDialogSafeAsync(OpenVaultDialogAsync);
 
-    private void OnSessionTreeNewSessionRequested() => _ = RunDialogSafeAsync(() => OpenNewSessionDialogAsync());
+    private void OnSessionTreeNewSessionRequested(string? folderId) =>
+        _ = RunDialogSafeAsync(() => OpenNewSessionDialogAsync(folderId));
 
-    private void OnSessionTreeNewFolderRequested() => _ = RunDialogSafeAsync(() => OpenNewFolderDialogAsync());
+    private void OnSessionTreeNewFolderRequested(string? parentId) =>
+        _ = RunDialogSafeAsync(() => OpenNewFolderDialogAsync(parentId));
 
     private void OnSessionTreeEditNodeRequested(SessionTreeNodeViewModel node) =>
         _ = RunDialogSafeAsync(() => OpenEditNodeDialogAsync(node));
 
-    private void OnSessionTreeImportRequested() => _ = RunDialogSafeAsync(OpenImportSessionsDialogAsync);
+    private void OnSessionTreeRenameNodeRequested(SessionTreeNodeViewModel node) =>
+        _ = RunDialogSafeAsync(() => OpenRenameNodeDialogAsync(node));
 
-    private void OnSessionTreeVaultRequested() => _ = RunDialogSafeAsync(OpenVaultDialogAsync);
+    private void OnSessionTreeImportRequested() => _ = RunDialogSafeAsync(OpenImportSessionsDialogAsync);
 
     private async Task RunDialogSafeAsync(Func<Task> action)
     {

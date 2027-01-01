@@ -178,6 +178,19 @@
         "resolved": "17.14.2",
         "contentHash": "ClUZus3UFavgM3ut4t0cfH7WHgrhc9RP1VCduJpmEGdt8Qn8NsF1IxP3GaUb2rnPck1HIO+IYSmIMZxeftCfhA=="
       },
+      "Microsoft.Extensions.DependencyInjection.Abstractions": {
+        "type": "Transitive",
+        "resolved": "8.0.2",
+        "contentHash": "3iE7UF7MQkCv1cxzCahz+Y/guQbTqieyxyaWKhrRO91itI9cOKO76OHeQDahqG4MmW5umr3CcCvGmK92lWNlbg=="
+      },
+      "Microsoft.Extensions.Logging.Abstractions": {
+        "type": "Transitive",
+        "resolved": "8.0.3",
+        "contentHash": "dL0QGToTxggRLMYY4ZYX5AMwBb+byQBd/5dMiZE07Nv73o6I5Are3C7eQTh7K2+A4ct0PVISSr7TZANbiNb2yQ==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "8.0.2"
+        }
+      },
       "Microsoft.TestPlatform.ObjectModel": {
         "type": "Transitive",
         "resolved": "17.14.2",
@@ -290,6 +303,7 @@
           "OmniXterm.Contracts": "[0.1.0, )",
           "OmniXterm.Core": "[0.1.0, )",
           "OmniXterm.Protocols.Local": "[0.1.0, )",
+          "OmniXterm.Protocols.Ssh": "[0.1.0, )",
           "OmniXterm.Terminal.Core": "[0.1.0, )"
         }
       },
@@ -309,6 +323,15 @@
         "type": "Project",
         "dependencies": {
           "OmniXterm.Contracts": "[0.1.0, )"
+        }
+      },
+      "omnixterm.protocols.ssh": {
+        "type": "Project",
+        "dependencies": {
+          "OmniXterm.Contracts": "[0.1.0, )",
+          "OmniXterm.Core": "[0.1.0, )",
+          "OmniXterm.Terminal.Core": "[0.1.0, )",
+          "SSH.NET": "[2026.0.1, )"
         }
       },
       "omnixterm.terminal.core": {
@@ -364,6 +387,16 @@
         "requested": "[8.4.2, )",
         "resolved": "8.4.2",
         "contentHash": "WadCzGEc2U+3e20avRLng4qNtt4zoOGWrdUISqJWrHe3/FSnrYjuM5Sb4yQb09LhkBXrrI4Zt3dLKgRMbItsrg=="
+      },
+      "SSH.NET": {
+        "type": "CentralTransitive",
+        "requested": "[2026.0.1, )",
+        "resolved": "2026.0.1",
+        "contentHash": "74/nnq/n7EZLGLsUTt4aEE+/iet3B6ahi2iFfXgRXb6rNAvxsxLwbhLZ6lzITfAEB1vkmuAI3gXxOp2HcUMa2g==",
+        "dependencies": {
+          "BouncyCastle.Cryptography": "2.7.0",
+          "Microsoft.Extensions.Logging.Abstractions": "8.0.3"
+        }
       }
     },
     "net10.0-windows10.0.19041/win-x64": {

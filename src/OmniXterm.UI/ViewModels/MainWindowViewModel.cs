@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OmniXterm.Contracts;
 using OmniXterm.Core;
@@ -22,6 +23,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _isSidebarCollapsed;
 
     [ObservableProperty]
+    private bool _isHomeViewVisible;
+
+    [ObservableProperty]
     private bool _isSessionLoggingActive;
 
     [ObservableProperty]
@@ -33,6 +37,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (SessionTree is not null)
         {
             SessionTree.StatusMessageChanged += OnSessionTreeStatusMessageChanged;
+            SessionTree.PropertyChanged += OnSessionTreePropertyChanged;
         }
     }
 
@@ -43,6 +48,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public SessionTreeViewModel? SessionTree { get; }
 
     public string SidebarToggleLabel => IsSidebarCollapsed ? "▶ Sessions" : "◀ Sessions";
+
+    public bool IsSessionsActivityActive => SessionTree is null || SessionTree.IsAllMode;
+
+    public bool IsFavoritesActivityActive => SessionTree is { IsFavoritesMode: true };
+
+    public void RefreshActivityRailState()
+    {
+        OnPropertyChanged(nameof(IsSessionsActivityActive));
+        OnPropertyChanged(nameof(IsFavoritesActivityActive));
+    }
 
     public void Dispose()
     {
@@ -55,6 +70,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (SessionTree is not null)
         {
             SessionTree.StatusMessageChanged -= OnSessionTreeStatusMessageChanged;
+            SessionTree.PropertyChanged -= OnSessionTreePropertyChanged;
             SessionTree.Dispose();
         }
     }
@@ -67,6 +83,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!string.IsNullOrWhiteSpace(message))
         {
             StatusText = message;
+        }
+    }
+
+    private void OnSessionTreePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SessionTreeViewModel.FilterMode)
+            or nameof(SessionTreeViewModel.IsAllMode)
+            or nameof(SessionTreeViewModel.IsFavoritesMode))
+        {
+            RefreshActivityRailState();
         }
     }
 }

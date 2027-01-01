@@ -17,6 +17,7 @@ public sealed partial class MultiLinePasteDialog : Window
     public MultiLinePasteDialog(string payloadText, int lineCount)
     {
         InitializeComponent();
+        Win32ModalChrome.ConfigureModal(this, canResize: true);
 
         PayloadText = payloadText ?? string.Empty;
         LineCount = Math.Max(0, lineCount);
@@ -39,8 +40,7 @@ public sealed partial class MultiLinePasteDialog : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        nint hwnd = TryGetPlatformHandle()?.Handle ?? nint.Zero;
-        _ = Win32DwmInterop.TryApplyDarkTitleBar(hwnd, enabled: true);
+        _ = Win32ModalChrome.ApplyDarkTitleBar(this);
         CancelButton.Focus();
     }
 

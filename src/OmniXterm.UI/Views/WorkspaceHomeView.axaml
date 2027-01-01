@@ -1,0 +1,114 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OmniXterm.UI.ViewModels.Sessions"
+             x:Class="OmniXterm.UI.Views.WorkspaceHomeView"
+             x:DataType="vm:SessionTreeViewModel"
+             Background="#1E1E1E">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+    <StackPanel MaxWidth="760"
+                Margin="36,32"
+                Spacing="18"
+                HorizontalAlignment="Stretch">
+      <!-- Header & Primary CTA -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Grid.Column="0" Spacing="4">
+          <TextBlock Text="OmniXterm"
+                     FontSize="22"
+                     FontWeight="SemiBold"
+                     Foreground="#E6E6E6" />
+          <TextBlock Text="Open a local terminal or connect to a saved session."
+                     FontSize="12"
+                     Foreground="#9E9E9E" />
+        </StackPanel>
+
+        <Button x:Name="HomeStartLocalTerminalButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="HomeStartLocalTerminalButton"
+                Content="Start local terminal"
+                FontSize="12"
+                FontWeight="SemiBold"
+                Padding="16,8"
+                VerticalAlignment="Center"
+                Background="#0E639C"
+                Foreground="#FFFFFF"
+                Click="OnStartLocalTerminalClick" />
+      </Grid>
+
+      <!-- Session Filter Box -->
+      <TextBox x:Name="HomeSessionFilterTextBox"
+               AutomationProperties.AutomationId="HomeSessionFilterTextBox"
+               Watermark="Filter recent and saved sessions..."
+               Text="{Binding HomeFilterQuery}"
+               FontSize="12"
+               Height="30"
+               Padding="8,5"
+               Background="#252526"
+               BorderBrush="#3C3C3C" />
+
+      <!-- Recent Sessions Grid -->
+      <StackPanel Spacing="8">
+        <TextBlock Text="Recent sessions"
+                   FontSize="13"
+                   FontWeight="SemiBold"
+                   Foreground="#D4D4D4" />
+
+        <ItemsControl x:Name="HomeRecentSessionsGrid"
+                      AutomationProperties.AutomationId="HomeRecentSessionsGrid"
+                      ItemsSource="{Binding HomeRecentSessions}"
+                      IsVisible="{Binding HasHomeRecentSessions}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SessionTreeNodeViewModel">
+              <Button Margin="0,0,8,8"
+                      Width="228"
+                      Padding="10,8"
+                      Background="#252526"
+                      BorderBrush="#38383C"
+                      BorderThickness="1"
+                      HorizontalContentAlignment="Stretch"
+                      Tag="{Binding}"
+                      Click="OnSessionCardClick">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                  <PathIcon Grid.Column="0"
+                            Data="{Binding IconGeometry}"
+                            Width="16"
+                            Height="16"
+                            VerticalAlignment="Center"
+                            Foreground="{Binding AccentBrush}" />
+                  <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DisplayName}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="#E6E6E6"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subtitle}"
+                               FontSize="11"
+                               Foreground="#9E9E9E"
+                               TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border IsVisible="{Binding !HasHomeRecentSessions}"
+                Background="#252526"
+                BorderBrush="#333333"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="16">
+          <TextBlock Text="No recent sessions yet. Right-click the session tree to add or import sessions, or click Start local terminal."
+                     FontSize="12"
+                     Foreground="#9E9E9E"
+                     TextWrapping="Wrap" />
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

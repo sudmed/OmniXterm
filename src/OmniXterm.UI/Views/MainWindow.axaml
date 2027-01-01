@@ -1,7 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:OmniXterm.UI.ViewModels"
+        xmlns:icons="using:OmniXterm.UI.Icons"
         xmlns:layout="using:OmniXterm.UI.Controls.Layout"
+        xmlns:views="using:OmniXterm.UI.Views"
         xmlns:sessions="using:OmniXterm.UI.Views.SessionTree"
         x:Class="OmniXterm.UI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -12,59 +14,134 @@
         MinHeight="500"
         Background="#1E1E1E"
         Foreground="#E6E6E6">
-  <Grid x:Name="RootLayoutGrid" RowDefinitions="*,Auto" ColumnDefinitions="280,*">
+  <Window.Styles>
+    <Style Selector="Button.activity-rail-btn">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#8E8E93" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Button.activity-rail-btn:pointerover">
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Background" Value="#2A2D2E" />
+    </Style>
+    <Style Selector="Button.activity-rail-btn.active">
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="BorderBrush" Value="#007ACC" />
+      <Setter Property="Background" Value="#252526" />
+    </Style>
+    <Style Selector="Button.activity-rail-btn:disabled">
+      <Setter Property="Opacity" Value="0.38" />
+    </Style>
+  </Window.Styles>
+
+  <Grid x:Name="RootLayoutGrid" RowDefinitions="*,Auto" ColumnDefinitions="268,*">
+    <!-- Compact Sidebar: 32px Left Activity Icon Rail + Full-Height Session Tree -->
     <Border x:Name="SidebarChrome"
             Grid.Row="0"
             Grid.Column="0"
             Background="#252526"
             BorderBrush="#333333"
-            BorderThickness="0,0,1,0"
-            Padding="10">
-      <Grid RowDefinitions="*,Auto,Auto">
-        <sessions:SessionTreeView x:Name="SessionTreeControl"
-                                  Grid.Row="0"
-                                  DataContext="{Binding SessionTree}" />
-
-        <Border Grid.Row="1"
-                Height="1"
-                Background="#333333"
-                Margin="0,8,0,6" />
-
-        <StackPanel Grid.Row="2" Spacing="4" MaxHeight="170">
-          <TextBlock Text="Local Shells"
-                     FontSize="11"
-                     FontWeight="Medium"
-                     Foreground="#8E8E93"
-                     Margin="0,0,0,2" />
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                        VerticalScrollBarVisibility="Auto"
-                        MaxHeight="140">
-            <StackPanel Spacing="4">
-              <StackPanel x:Name="LocalShellsListPanel"
-                          Spacing="4" />
-              <TextBlock x:Name="SidebarShellsEmptyHint"
-                         Text="Local Terminal"
-                         FontSize="12"
-                         Foreground="#A8A8A8" />
+            BorderThickness="0,0,1,0">
+      <Grid ColumnDefinitions="32,*">
+        <!-- Vertical Activity Icon Rail (~32px) -->
+        <Border Grid.Column="0"
+                Background="#1D1D1E"
+                BorderBrush="#2E2E30"
+                BorderThickness="0,0,1,0">
+          <Grid RowDefinitions="Auto,*,Auto">
+            <StackPanel Grid.Row="0" Spacing="2" Margin="0,4,0,0">
+              <Button x:Name="ActivitySessionsButton"
+                      Classes="activity-rail-btn"
+                      Classes.active="{Binding IsSessionsActivityActive}"
+                      AutomationProperties.AutomationId="ActivitySessionsButton"
+                      ToolTip.Tip="Sessions"
+                      Click="OnActivitySessionsClick">
+                <PathIcon Data="{x:Static icons:VectorIcons.SessionsTree}"
+                          Width="15"
+                          Height="15" />
+              </Button>
+              <Button x:Name="ActivityFavoritesButton"
+                      Classes="activity-rail-btn"
+                      Classes.active="{Binding IsFavoritesActivityActive}"
+                      AutomationProperties.AutomationId="ActivityFavoritesButton"
+                      ToolTip.Tip="Favorites"
+                      Click="OnActivityFavoritesClick">
+                <PathIcon Data="{x:Static icons:VectorIcons.StarOutline}"
+                          Width="15"
+                          Height="15" />
+              </Button>
+              <Button x:Name="ActivitySftpButton"
+                      Classes="activity-rail-btn"
+                      AutomationProperties.AutomationId="ActivitySftpButton"
+                      IsEnabled="False"
+                      ToolTip.Tip="SFTP Browser (Available in Milestone 3)">
+                <PathIcon Data="{x:Static icons:VectorIcons.SftpTransfer}"
+                          Width="15"
+                          Height="15" />
+              </Button>
             </StackPanel>
-          </ScrollViewer>
-        </StackPanel>
+
+            <StackPanel Grid.Row="2" Spacing="2" Margin="0,0,0,4">
+              <Button x:Name="ActivityHomeButton"
+                      Classes="activity-rail-btn"
+                      Classes.active="{Binding IsHomeViewVisible}"
+                      AutomationProperties.AutomationId="ActivityHomeButton"
+                      ToolTip.Tip="Home &amp; Recent Sessions"
+                      Click="OnActivityHomeClick">
+                <PathIcon Data="{x:Static icons:VectorIcons.HomeIcon}"
+                          Width="15"
+                          Height="15" />
+              </Button>
+              <Button x:Name="ActivityVaultButton"
+                      Classes="activity-rail-btn"
+                      AutomationProperties.AutomationId="ActivityVaultButton"
+                      ToolTip.Tip="Passwords &amp; Credentials"
+                      Click="OnStatusVaultClick">
+                <PathIcon Data="{x:Static icons:VectorIcons.VaultLock}"
+                          Width="15"
+                          Height="15" />
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Full-height Session Tree (no stacked toolbars, no bottom card panel) -->
+        <sessions:SessionTreeView x:Name="SessionTreeControl"
+                                  Grid.Column="1"
+                                  DataContext="{Binding SessionTree}" />
       </Grid>
     </Border>
 
-    <Border Grid.Row="0"
-            Grid.Column="1"
-            Background="#1E1E1E">
+    <!-- Workspace + Clean Home Empty-State -->
+    <Grid Grid.Row="0"
+          Grid.Column="1"
+          Background="#1E1E1E">
       <layout:WorkspaceHostView x:Name="WorkspaceHost"
                                 HorizontalAlignment="Stretch"
                                 VerticalAlignment="Stretch" />
-    </Border>
+      <Grid x:Name="WorkspaceHomeContainer"
+            IsVisible="{Binding IsHomeViewVisible}">
+        <views:WorkspaceHomeView x:Name="WorkspaceHomeControl"
+                                 AutomationProperties.AutomationId="WorkspaceHomeView"
+                                 DataContext="{Binding SessionTree}"
+                                 HorizontalAlignment="Stretch"
+                                 VerticalAlignment="Stretch" />
+      </Grid>
+    </Grid>
 
+    <!-- Compact Status Bar -->
     <Border x:Name="StatusBarChrome"
             Grid.Row="1"
             Grid.ColumnSpan="2"
             Background="#007ACC"
-            Padding="8,3">
+            Padding="8,2">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
         <Button x:Name="StatusSidebarToggleButton"
                 Grid.Column="0"
@@ -81,7 +158,7 @@
                    Grid.Column="1"
                    AutomationProperties.AutomationId="StatusBarTextBlock"
                    Text="{Binding StatusText}"
-                   FontSize="12"
+                   FontSize="11"
                    Foreground="#FFFFFF"
                    VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" />

@@ -1,4 +1,4 @@
-# GOVERNANCE_EPOCH: 1
+# GOVERNANCE_EPOCH: 2
 name: CI and Release
 
 on:

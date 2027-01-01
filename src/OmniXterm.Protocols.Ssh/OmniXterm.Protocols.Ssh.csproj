@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SSH.NET" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OmniXterm.Contracts\OmniXterm.Contracts.csproj" />
+    <ProjectReference Include="..\OmniXterm.Core\OmniXterm.Core.csproj" />
+    <ProjectReference Include="..\OmniXterm.Terminal.Core\OmniXterm.Terminal.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -16,7 +16,6 @@ public sealed class SecretRedactingSessionLogger : ISessionLogger
     private readonly StringBuilder _pendingText = new();
     private readonly SessionLogSecretRedactor? _redactor;
     private readonly SessionLogChunkExtractor _chunkExtractor;
-    private readonly AnsiEscapeStripper? _plainStripper;
     private readonly AnsiHtmlFormatter? _htmlFormatter;
     private readonly string _documentTitle;
     private Task? _disposeTask;
@@ -38,8 +37,7 @@ public sealed class SecretRedactingSessionLogger : ISessionLogger
         FilePath = filePath;
         Format = format;
         _redactor = redactSecrets ? new SessionLogSecretRedactor(redactor) : null;
-        _chunkExtractor = new SessionLogChunkExtractor(_redactor);
-        _plainStripper = format == SessionLogFormat.PlainText ? new AnsiEscapeStripper() : null;
+        _chunkExtractor = new SessionLogChunkExtractor(_redactor, enablePlainLineBuffer: format == SessionLogFormat.PlainText);
         _htmlFormatter = format == SessionLogFormat.Html ? new AnsiHtmlFormatter() : null;
         _documentTitle = documentTitle;
 
@@ -144,6 +142,7 @@ public sealed class SecretRedactingSessionLogger : ISessionLogger
             finally
             {
                 _pendingText.Clear();
+                _chunkExtractor.Clear();
                 await _stream.DisposeAsync().ConfigureAwait(false);
             }
         }
@@ -178,7 +177,7 @@ public sealed class SecretRedactingSessionLogger : ISessionLogger
 
     private async ValueTask DrainReadyChunksAsync(bool forceFlushAll, CancellationToken ct)
     {
-        if (_pendingText.Length == 0)
+        if (_pendingText.Length == 0 && !_chunkExtractor.HasBufferedData)
         {
             if (forceFlushAll && Format == SessionLogFormat.Html)
             {
@@ -225,10 +224,9 @@ public sealed class SecretRedactingSessionLogger : ISessionLogger
         };
     }
 
-    private string TransformPlainText(string rawSegment)
+    private string TransformPlainText(string normalizedPlainSegment)
     {
-        string stripped = _plainStripper!.Strip(rawSegment);
-        return _redactor is not null ? _redactor.Redact(stripped) : stripped;
+        return _redactor is not null ? _redactor.Redact(normalizedPlainSegment) : normalizedPlainSegment;
     }
 
     private string TransformHtml(string rawSegment)

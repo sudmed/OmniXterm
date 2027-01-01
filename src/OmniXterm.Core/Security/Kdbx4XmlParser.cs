@@ -9,7 +9,8 @@ internal static class Kdbx4XmlParser
     public static List<KeePassEntryRecord> ParseEntries(
         ReadOnlySpan<byte> xmlBytes,
         KdbxInnerStreamKind streamKind,
-        ReadOnlySpan<byte> streamKey)
+        ReadOnlySpan<byte> streamKey,
+        Kdbx4Limits limits)
     {
         var xmlCopy = xmlBytes.ToArray();
         using var cipher = Kdbx4InnerStreamFactory.Create(streamKind, streamKey);
@@ -21,6 +22,8 @@ internal static class Kdbx4XmlParser
             {
                 DtdProcessing = DtdProcessing.Prohibit,
                 XmlResolver = null,
+                MaxCharactersInDocument = limits.MaxXmlCharacters,
+                MaxCharactersFromEntities = 0,
                 IgnoreComments = true,
                 IgnoreWhitespace = true,
             };
@@ -45,18 +48,27 @@ internal static class Kdbx4XmlParser
         }
     }
 
-    private static void ParseDocument(XmlReader reader, IDisposable? cipher, List<string> groupPath, List<KeePassEntryRecord> entries)
+    private static void ParseDocument(XmlReader reader, IKeystreamCipher? cipher, List<string> groupPath, List<KeePassEntryRecord> entries)
     {
         while (reader.Read())
         {
-            if (reader.NodeType == XmlNodeType.Element && reader.Name == "Root")
+            if (reader.NodeType != XmlNodeType.Element)
+            {
+                continue;
+            }
+
+            if (reader.Name == "Meta")
+            {
+                Kdbx4DpapiDetector.ValidateXmlMetaElement(reader);
+            }
+            else if (reader.Name == "Root")
             {
                 ParseRootChildren(reader, cipher, groupPath, entries);
             }
         }
     }
 
-    private static void ParseRootChildren(XmlReader reader, IDisposable? cipher, List<string> groupPath, List<KeePassEntryRecord> entries)
+    private static void ParseRootChildren(XmlReader reader, IKeystreamCipher? cipher, List<string> groupPath, List<KeePassEntryRecord> entries)
     {
         if (reader.IsEmptyElement)
         {
@@ -77,7 +89,7 @@ internal static class Kdbx4XmlParser
         }
     }
 
-    private static void ParseGroup(XmlReader reader, IDisposable? cipher, List<string> groupPath, List<KeePassEntryRecord> entries)
+    private static void ParseGroup(XmlReader reader, IKeystreamCipher? cipher, List<string> groupPath, List<KeePassEntryRecord> entries)
     {
         if (reader.IsEmptyElement)
         {
@@ -110,7 +122,7 @@ internal static class Kdbx4XmlParser
     }
 
     private static bool ProcessGroupElement(
-        XmlReader reader, IDisposable? cipher, List<string> groupPath, int pathIndex, List<KeePassEntryRecord> entries)
+        XmlReader reader, IKeystreamCipher? cipher, List<string> groupPath, int pathIndex, List<KeePassEntryRecord> entries)
     {
         if (reader.Name == "Name")
         {
@@ -134,7 +146,7 @@ internal static class Kdbx4XmlParser
         return true;
     }
 
-    private static KeePassEntryRecord? ParseEntry(XmlReader reader, IDisposable? cipher, List<string> groupPath, bool ignoreResult)
+    private static KeePassEntryRecord? ParseEntry(XmlReader reader, IKeystreamCipher? cipher, List<string> groupPath, bool ignoreResult)
     {
         if (reader.IsEmptyElement)
         {
@@ -167,7 +179,7 @@ internal static class Kdbx4XmlParser
         }
     }
 
-    private static bool ProcessEntryElement(XmlReader reader, IDisposable? cipher, bool ignoreResult, ref EntryParseState state)
+    private static bool ProcessEntryElement(XmlReader reader, IKeystreamCipher? cipher, bool ignoreResult, ref EntryParseState state)
     {
         if (reader.Name == "UUID")
         {
@@ -187,7 +199,7 @@ internal static class Kdbx4XmlParser
         return true;
     }
 
-    private static void ConsumeHistory(XmlReader reader, IDisposable? cipher)
+    private static void ConsumeHistory(XmlReader reader, IKeystreamCipher? cipher)
     {
         if (reader.IsEmptyElement)
         {
@@ -208,7 +220,7 @@ internal static class Kdbx4XmlParser
         }
     }
 
-    private static void ParseStringField(XmlReader reader, IDisposable? cipher, bool ignoreResult, ref EntryParseState state)
+    private static void ParseStringField(XmlReader reader, IKeystreamCipher? cipher, bool ignoreResult, ref EntryParseState state)
     {
         if (reader.IsEmptyElement)
         {
@@ -245,7 +257,7 @@ internal static class Kdbx4XmlParser
         }
     }
 
-    private static byte[] DecodeFieldValue(string rawValue, bool isProtected, IDisposable? cipher)
+    private static byte[] DecodeFieldValue(string rawValue, bool isProtected, IKeystreamCipher? cipher)
     {
         if (!isProtected)
         {
@@ -258,15 +270,7 @@ internal static class Kdbx4XmlParser
         }
 
         var decoded = Convert.FromBase64String(rawValue.Trim());
-        if (cipher is ChaCha20Cipher chaCha)
-        {
-            chaCha.XorKeystream(decoded);
-        }
-        else if (cipher is Salsa20Cipher salsa)
-        {
-            salsa.XorKeystream(decoded);
-        }
-
+        cipher?.XorKeystream(decoded);
         return decoded;
     }
 

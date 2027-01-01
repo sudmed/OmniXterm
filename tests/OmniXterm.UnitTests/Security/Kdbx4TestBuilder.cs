@@ -46,7 +46,9 @@ internal static class Kdbx4TestBuilder
         ulong kdfIterations = 1,
         uint kdfParallelism = 1,
         ulong aesRounds = 10,
-        string? customXmlOverride = null)
+        string? customXmlOverride = null,
+        bool skipKdfComputation = false,
+        IReadOnlyDictionary<string, string>? publicCustomData = null)
     {
         var masterSeed = RandomNumberGenerator.GetBytes(32);
         var encryptionIv = RandomNumberGenerator.GetBytes(cipherKind == KdbxCipherKind.Aes256Cbc ? 16 : 12);
@@ -54,11 +56,12 @@ internal static class Kdbx4TestBuilder
         var innerKey = RandomNumberGenerator.GetBytes(64);
 
         var kdfBytes = BuildKdfVariantDict(kdfKind, kdfSalt, kdfMemoryBytes, kdfIterations, kdfParallelism, aesRounds);
-        var outerHeader = BuildOuterHeader(cipherKind, compressionKind, masterSeed, encryptionIv, kdfBytes);
+        var customBytes = publicCustomData is null ? null : BuildStringVariantDict(publicCustomData);
+        var outerHeader = BuildOuterHeader(cipherKind, compressionKind, masterSeed, encryptionIv, kdfBytes, customBytes);
 
         Span<byte> masterKey = stackalloc byte[32];
         Span<byte> hmacKey64 = stackalloc byte[64];
-        DeriveKeys(password, keyFilePath, kdfKind, kdfSalt, kdfMemoryBytes, kdfIterations, kdfParallelism, aesRounds, masterSeed, masterKey, hmacKey64);
+        DeriveKeys(password, keyFilePath, kdfKind, kdfSalt, kdfMemoryBytes, kdfIterations, kdfParallelism, aesRounds, skipKdfComputation, masterSeed, masterKey, hmacKey64);
 
         var headerSha = SHA256.HashData(outerHeader);
         var headerHmac = ComputeHeaderHmac(outerHeader, hmacKey64);
@@ -84,7 +87,8 @@ internal static class Kdbx4TestBuilder
         KdbxCompressionKind compression,
         byte[] masterSeed,
         byte[] iv,
-        byte[] kdfBytes)
+        byte[] kdfBytes,
+        byte[]? publicCustomData)
     {
         using var ms = new MemoryStream();
         WriteUInt32(ms, 0x9AA2D903);
@@ -98,7 +102,27 @@ internal static class Kdbx4TestBuilder
         WriteTlv(ms, 4, masterSeed);
         WriteTlv(ms, 7, iv);
         WriteTlv(ms, 11, kdfBytes);
+        if (publicCustomData is not null)
+        {
+            WriteTlv(ms, 12, publicCustomData);
+        }
+
         WriteTlv(ms, 0, []);
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildStringVariantDict(IReadOnlyDictionary<string, string> values)
+    {
+        using var ms = new MemoryStream();
+        Span<byte> ver = stackalloc byte[2];
+        BinaryPrimitives.WriteUInt16LittleEndian(ver, 0x0100);
+        ms.Write(ver);
+        foreach (var (k, v) in values)
+        {
+            WriteVariant(ms, 0x18, k, Encoding.UTF8.GetBytes(v));
+        }
+
+        ms.WriteByte(0);
         return ms.ToArray();
     }
 
@@ -144,6 +168,7 @@ internal static class Kdbx4TestBuilder
         ulong iterations,
         uint parallelism,
         ulong aesRounds,
+        bool skipKdfComputation,
         byte[] masterSeed,
         Span<byte> masterKey,
         Span<byte> hmacKey64)
@@ -163,7 +188,11 @@ internal static class Kdbx4TestBuilder
 
         var composite = compHasher.GetHashAndReset();
         var transformed = new byte[32];
-        if (kdfKind == TestKdfKind.AesKdf)
+        if (skipKdfComputation)
+        {
+            RandomNumberGenerator.Fill(transformed);
+        }
+        else if (kdfKind == TestKdfKind.AesKdf)
         {
             var left = composite[..16];
             var right = composite[16..32];
@@ -181,14 +210,15 @@ internal static class Kdbx4TestBuilder
 
             transformed = SHA256.HashData([.. left, .. right]);
         }
-        else if (memBytes > (ulong)Argon2id.MaxMemoryKiB * 1024UL)
+        else if (memBytes == 0 || memBytes % 1024 != 0 || memBytes > (ulong)Argon2Kdf.MaxMemoryKiB * 1024UL ||
+                 iterations == 0 || parallelism == 0)
         {
             RandomNumberGenerator.Fill(transformed);
         }
         else
         {
             var kind = kdfKind == TestKdfKind.Argon2id ? Argon2Kind.Argon2id : Argon2Kind.Argon2d;
-            Argon2id.DeriveKey(kind, composite, salt, (int)(memBytes / 1024), (int)iterations, (int)parallelism, transformed);
+            Argon2Kdf.DeriveKey(kind, composite, salt, (int)(memBytes / 1024), (int)iterations, (int)parallelism, transformed);
         }
 
         SHA256.HashData([.. masterSeed, .. transformed], masterKey);
@@ -227,7 +257,7 @@ internal static class Kdbx4TestBuilder
         return Encoding.UTF8.GetBytes(sb.ToString());
     }
 
-    private static void AppendString(StringBuilder sb, string key, string value, bool isProtected, IDisposable? cipher)
+    private static void AppendString(StringBuilder sb, string key, string value, bool isProtected, IKeystreamCipher? cipher)
     {
         if (!isProtected)
         {
@@ -236,15 +266,7 @@ internal static class Kdbx4TestBuilder
         }
 
         var bytes = Encoding.UTF8.GetBytes(value);
-        if (cipher is ChaCha20Cipher chaCha)
-        {
-            chaCha.XorKeystream(bytes);
-        }
-        else if (cipher is Salsa20Cipher salsa)
-        {
-            salsa.XorKeystream(bytes);
-        }
-
+        cipher?.XorKeystream(bytes);
         sb.Append($"<String><Key>{key}</Key><Value Protected=\"True\">{Convert.ToBase64String(bytes)}</Value></String>");
     }
 
@@ -263,11 +285,7 @@ internal static class Kdbx4TestBuilder
     private static byte[] CompressGZip(byte[] input)
     {
         using var ms = new MemoryStream();
-        using (var gzip = new GZipStream(ms, CompressionLevel.Fastest, leaveOpen: true))
-        {
-            gzip.Write(input);
-        }
-
+        using (var gzip = new GZipStream(ms, CompressionLevel.Fastest, leaveOpen: true)) gzip.Write(input);
         return ms.ToArray();
     }
 
@@ -276,14 +294,11 @@ internal static class Kdbx4TestBuilder
         if (cipher == KdbxCipherKind.ChaCha20)
         {
             var output = new byte[plaintext.Length];
-            ChaCha20Cipher.Transform(key, iv, plaintext, output);
+            ChaCha20StreamCipher.Transform(key, iv, plaintext, output);
             return output;
         }
 
         using var aes = Aes.Create();
-        aes.KeySize = 256;
-        aes.Mode = CipherMode.CBC;
-        aes.Padding = PaddingMode.PKCS7;
         aes.Key = key.ToArray();
         return aes.EncryptCbc(plaintext, iv, PaddingMode.PKCS7);
     }
@@ -316,26 +331,10 @@ internal static class Kdbx4TestBuilder
         ms.Write(data);
     }
 
-    private static void WriteTlv(MemoryStream ms, byte id, ReadOnlySpan<byte> data)
-    {
-        ms.WriteByte(id);
-        WriteInt32(ms, data.Length);
-        ms.Write(data);
-    }
-
-    private static void WriteVariant(MemoryStream ms, byte type, string name, ReadOnlySpan<byte> value)
-    {
-        ms.WriteByte(type);
-        var nameBytes = Encoding.UTF8.GetBytes(name);
-        WriteInt32(ms, nameBytes.Length);
-        ms.Write(nameBytes);
-        WriteInt32(ms, value.Length);
-        ms.Write(value);
-    }
-
+    private static void WriteTlv(MemoryStream ms, byte id, ReadOnlySpan<byte> data) { ms.WriteByte(id); WriteInt32(ms, data.Length); ms.Write(data); }
+    private static void WriteVariant(MemoryStream ms, byte type, string name, ReadOnlySpan<byte> value) { ms.WriteByte(type); var n = Encoding.UTF8.GetBytes(name); WriteInt32(ms, n.Length); ms.Write(n); WriteInt32(ms, value.Length); ms.Write(value); }
     private static void WriteVariantUInt32(MemoryStream ms, string name, uint val) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(b, val); WriteVariant(ms, 0x04, name, b); }
     private static void WriteVariantUInt64(MemoryStream ms, string name, ulong val) { Span<byte> b = stackalloc byte[8]; BinaryPrimitives.WriteUInt64LittleEndian(b, val); WriteVariant(ms, 0x05, name, b); }
-
     private static void WriteUInt32(MemoryStream ms, uint v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(b, v); ms.Write(b); }
     private static void WriteInt32(MemoryStream ms, int v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteInt32LittleEndian(b, v); ms.Write(b); }
 }

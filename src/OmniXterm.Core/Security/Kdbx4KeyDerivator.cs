@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -6,8 +7,6 @@ namespace OmniXterm.Core.Security;
 
 internal static class Kdbx4KeyDerivator
 {
-    private const ulong MaxAesKdfRounds = 10_000_000;
-
     private static readonly byte[] Argon2dUuid =
         [0xEF, 0x63, 0x6D, 0xDF, 0x8C, 0x29, 0x44, 0x4B, 0x91, 0xF7, 0xA9, 0xA4, 0x03, 0xE3, 0x0A, 0x0C];
 
@@ -23,8 +22,11 @@ internal static class Kdbx4KeyDerivator
         ReadOnlySpan<char> masterPassword,
         string? keyFilePath,
         Span<byte> masterCipherKey,
-        Span<byte> hmacKey64)
+        Span<byte> hmacKey64,
+        Kdbx4Limits limits,
+        CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         Span<byte> compositeKey = stackalloc byte[32];
         Span<byte> transformedKey = stackalloc byte[32];
         Span<byte> headerHmacKey = stackalloc byte[64];
@@ -33,7 +35,7 @@ internal static class Kdbx4KeyDerivator
         try
         {
             ComputeCompositeKey(masterPassword, keyFilePath, compositeKey);
-            DeriveTransformedKey(header.KdfParameters, compositeKey, transformedKey);
+            DeriveTransformedKey(header.KdfParameters, compositeKey, transformedKey, limits, ct);
             DeriveSessionKeys(header.MasterSeed, transformedKey, masterCipherKey, hmacKey64);
 
             ComputeBlockHmacKey(hmacKey64, ulong.MaxValue, headerHmacKey);
@@ -116,7 +118,9 @@ internal static class Kdbx4KeyDerivator
     private static void DeriveTransformedKey(
         IReadOnlyDictionary<string, object> kdfParams,
         ReadOnlySpan<byte> compositeKey,
-        Span<byte> transformedKey)
+        Span<byte> transformedKey,
+        Kdbx4Limits limits,
+        CancellationToken ct)
     {
         if (!kdfParams.TryGetValue("$UUID", out var uuidObj) || uuidObj is not byte[] uuid)
         {
@@ -125,19 +129,19 @@ internal static class Kdbx4KeyDerivator
 
         if (uuid.AsSpan().SequenceEqual(Argon2idUuid))
         {
-            DeriveArgon2(Argon2Kind.Argon2id, kdfParams, compositeKey, transformedKey);
+            DeriveArgon2(Argon2Kind.Argon2id, kdfParams, compositeKey, transformedKey, limits, ct);
             return;
         }
 
         if (uuid.AsSpan().SequenceEqual(Argon2dUuid))
         {
-            DeriveArgon2(Argon2Kind.Argon2d, kdfParams, compositeKey, transformedKey);
+            DeriveArgon2(Argon2Kind.Argon2d, kdfParams, compositeKey, transformedKey, limits, ct);
             return;
         }
 
         if (uuid.AsSpan().SequenceEqual(AesKdfUuid))
         {
-            DeriveAesKdf(kdfParams, compositeKey, transformedKey);
+            DeriveAesKdf(kdfParams, compositeKey, transformedKey, limits, ct);
             return;
         }
 
@@ -148,7 +152,9 @@ internal static class Kdbx4KeyDerivator
         Argon2Kind kind,
         IReadOnlyDictionary<string, object> kdfParams,
         ReadOnlySpan<byte> compositeKey,
-        Span<byte> transformedKey)
+        Span<byte> transformedKey,
+        Kdbx4Limits limits,
+        CancellationToken ct)
     {
         var version = GetParam<uint>(kdfParams, "V");
         var parallelism = GetParam<uint>(kdfParams, "P");
@@ -158,43 +164,76 @@ internal static class Kdbx4KeyDerivator
         var secret = kdfParams.TryGetValue("K", out var kObj) && kObj is byte[] k ? k : ReadOnlySpan<byte>.Empty;
         var assoc = kdfParams.TryGetValue("A", out var aObj) && aObj is byte[] a ? a : ReadOnlySpan<byte>.Empty;
 
-        if (version != 0x13 || salt.Length is < 8 or > 1024)
-        {
-            throw new InvalidDataException("Invalid KDBX Argon2 version or salt.");
-        }
+        ValidateArgon2PreFlight(version, salt.Length, memoryBytes, iterations, parallelism, limits);
+        ct.ThrowIfCancellationRequested();
 
-        if (memoryBytes % 1024 != 0 || memoryBytes > (ulong)Argon2id.MaxMemoryKiB * 1024UL)
-        {
-            throw new InvalidDataException("KDBX Argon2 memory parameter exceeds security bounds.");
-        }
-
-        var memoryKiB = (int)(memoryBytes / 1024UL);
-        if (parallelism > int.MaxValue || iterations > int.MaxValue ||
-            !Argon2id.AreKdfParametersValid(memoryKiB, (int)iterations, (int)parallelism))
-        {
-            throw new InvalidDataException("KDBX Argon2 parameters exceed security bounds.");
-        }
-
-        Argon2id.DeriveKey(
+        Argon2Kdf.DeriveKey(
             kind,
             compositeKey,
             salt,
-            memoryKiB,
+            (int)(memoryBytes / 1024UL),
             (int)iterations,
             (int)parallelism,
             transformedKey,
             secret,
-            assoc);
+            assoc,
+            limits.MaxArgon2MemoryKiB,
+            limits.MaxArgon2Iterations,
+            limits.MaxArgon2Parallelism,
+            limits.MaxArgon2WorkFactorKiB);
+    }
+
+    private static void ValidateArgon2PreFlight(
+        uint version,
+        int saltLength,
+        ulong memoryBytes,
+        ulong iterations,
+        uint parallelism,
+        Kdbx4Limits limits)
+    {
+        if (version != 0x13 || saltLength is < 8 or > 1024)
+        {
+            throw new InvalidDataException("Invalid KDBX Argon2 version or salt.");
+        }
+
+        if (parallelism < 1 || parallelism > (uint)limits.MaxArgon2Parallelism)
+        {
+            throw new InvalidDataException("KDBX Argon2 parallelism parameter exceeds security bounds.");
+        }
+
+        if (iterations < 1 || iterations > (ulong)limits.MaxArgon2Iterations)
+        {
+            throw new InvalidDataException("KDBX Argon2 iterations parameter exceeds security bounds.");
+        }
+
+        if (memoryBytes == 0 || memoryBytes % 1024UL != 0)
+        {
+            throw new InvalidDataException("KDBX Argon2 memory parameter must be a positive multiple of 1 KiB.");
+        }
+
+        var memoryKiB = memoryBytes / 1024UL;
+        if (memoryKiB < 8UL || memoryKiB < 8UL * parallelism || memoryKiB > (ulong)limits.MaxArgon2MemoryKiB)
+        {
+            throw new InvalidDataException("KDBX Argon2 memory parameter exceeds security bounds.");
+        }
+
+        var workFactor = (UInt128)memoryKiB * (UInt128)iterations;
+        if (workFactor > (UInt128)limits.MaxArgon2WorkFactorKiB)
+        {
+            throw new InvalidDataException("KDBX Argon2 combined work factor exceeds security bounds.");
+        }
     }
 
     private static void DeriveAesKdf(
         IReadOnlyDictionary<string, object> kdfParams,
         ReadOnlySpan<byte> compositeKey,
-        Span<byte> transformedKey)
+        Span<byte> transformedKey,
+        Kdbx4Limits limits,
+        CancellationToken ct)
     {
         var seed = GetParam<byte[]>(kdfParams, "S");
         var rounds = GetParam<ulong>(kdfParams, "R");
-        if (seed.Length != 32 || rounds is < 1 or > MaxAesKdfRounds)
+        if (seed.Length != 32 || rounds == 0 || rounds > limits.MaxAesKdfRounds)
         {
             throw new InvalidDataException("KDBX AES-KDF parameters exceed security bounds.");
         }
@@ -211,12 +250,7 @@ internal static class Kdbx4KeyDerivator
             aes.KeySize = 256;
             aes.Key = seed;
 
-            for (ulong r = 0; r < rounds; r++)
-            {
-                aes.EncryptEcb(left, left, PaddingMode.None);
-                aes.EncryptEcb(right, right, PaddingMode.None);
-            }
-
+            RunAesKdfRounds(aes, left, right, rounds, limits, ct);
             left.CopyTo(work);
             right.CopyTo(work[16..]);
             SHA256.HashData(work, transformedKey);
@@ -227,6 +261,37 @@ internal static class Kdbx4KeyDerivator
             CryptographicOperations.ZeroMemory(left);
             CryptographicOperations.ZeroMemory(right);
         }
+    }
+
+    private static void RunAesKdfRounds(
+        Aes aes,
+        byte[] left,
+        byte[] right,
+        ulong rounds,
+        Kdbx4Limits limits,
+        CancellationToken ct)
+    {
+        var maxDuration = limits.EffectiveMaxAesKdfDuration;
+        var checkInterval = limits.AesKdfCheckInterval;
+        var stopwatch = Stopwatch.StartNew();
+
+        for (ulong r = 0; r < rounds; r++)
+        {
+            if (r % checkInterval == 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (stopwatch.Elapsed > maxDuration)
+                {
+                    throw new TimeoutException(
+                        $"KDBX AES-KDF exceeded the maximum allowed duration of {maxDuration.TotalSeconds:0.##} seconds.");
+                }
+            }
+
+            aes.EncryptEcb(left, left, PaddingMode.None);
+            aes.EncryptEcb(right, right, PaddingMode.None);
+        }
+
+        ct.ThrowIfCancellationRequested();
     }
 
     private static T GetParam<T>(IReadOnlyDictionary<string, object> dict, string key)

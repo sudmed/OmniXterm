@@ -2,7 +2,8 @@ namespace OmniXterm.Contracts.Security;
 
 public sealed record KeePassProviderOptions(
     string DatabasePath,
-    string? KeyFilePath = null);
+    string? KeyFilePath = null,
+    bool UseWindowsUserAccount = false);
 
 public interface IKeePassSecretProvider : ISecretProvider, IDisposable
 {

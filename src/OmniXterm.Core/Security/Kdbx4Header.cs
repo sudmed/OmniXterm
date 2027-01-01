@@ -56,24 +56,7 @@ internal sealed class Kdbx4Header
 
     public static Kdbx4Header ParseAndVerifySha256(ReadOnlySpan<byte> fileBytes)
     {
-        if (fileBytes.Length < 12 + 64)
-        {
-            throw new InvalidDataException("KDBX file is truncated.");
-        }
-
-        var sig1 = BinaryPrimitives.ReadUInt32LittleEndian(fileBytes[..4]);
-        var sig2 = BinaryPrimitives.ReadUInt32LittleEndian(fileBytes.Slice(4, 4));
-        var version = BinaryPrimitives.ReadUInt32LittleEndian(fileBytes.Slice(8, 4));
-        if (sig1 != KdbxSignature1 || sig2 != KdbxSignature2)
-        {
-            throw new InvalidDataException("Invalid KDBX signature.");
-        }
-
-        var majorVersion = version >> 16;
-        if (majorVersion != 4)
-        {
-            throw new NotSupportedException($"Unsupported KDBX major version: {majorVersion}. Only KDBX 4.x is supported.");
-        }
+        ValidateHeaderPreamble(fileBytes);
 
         var rawHeaderEnd = FindOuterHeaderEnd(fileBytes, 12);
         if (64 > fileBytes.Length - rawHeaderEnd)
@@ -91,6 +74,41 @@ internal sealed class Kdbx4Header
         var state = new OuterHeaderParseState();
         ParseOuterFields(fileBytes, 12, ref state);
         return state.Build(rawHeaderEnd, rawHeaderEnd + 64);
+    }
+
+    private static void ValidateHeaderPreamble(ReadOnlySpan<byte> fileBytes)
+    {
+        if (fileBytes.Length < 12)
+        {
+            throw new InvalidDataException("KDBX file is truncated.");
+        }
+
+        var sig1 = BinaryPrimitives.ReadUInt32LittleEndian(fileBytes[..4]);
+        var sig2 = BinaryPrimitives.ReadUInt32LittleEndian(fileBytes.Slice(4, 4));
+        var version = BinaryPrimitives.ReadUInt32LittleEndian(fileBytes.Slice(8, 4));
+        if (sig1 != KdbxSignature1 || sig2 != KdbxSignature2)
+        {
+            throw new InvalidDataException("Invalid KDBX signature.");
+        }
+
+        var majorVersion = version >> 16;
+        var minorVersion = version & 0xFFFF;
+        if (majorVersion == 3)
+        {
+            throw new NotSupportedException(
+                $"KDBX {majorVersion}.{minorVersion} databases (KDBX 3.x) are not supported. Please upgrade the database to KDBX 4 format in KeePassXC.");
+        }
+
+        if (majorVersion != 4)
+        {
+            throw new NotSupportedException(
+                $"Unsupported KDBX version {majorVersion}.{minorVersion}. Only KDBX 4.x databases are supported.");
+        }
+
+        if (fileBytes.Length < 12 + 64)
+        {
+            throw new InvalidDataException("KDBX file is truncated.");
+        }
     }
 
     private static int FindOuterHeaderEnd(ReadOnlySpan<byte> fileBytes, int offset)
@@ -254,6 +272,13 @@ internal sealed class Kdbx4Header
                     break;
                 case 11:
                     _kdfParameters = ParseVariantDictionary(data);
+                    break;
+                case 12:
+                    if (!data.IsEmpty && Kdbx4DpapiDetector.IndicatesWindowsUserAccount(ParseVariantDictionary(data)))
+                    {
+                        throw Kdbx4DpapiDetector.CreateWindowsUserAccountException();
+                    }
+
                     break;
                 default:
                     break;

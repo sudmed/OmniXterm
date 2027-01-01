@@ -103,7 +103,7 @@ internal static class VaultEnvelope
         var iterations = BinaryPrimitives.ReadInt32LittleEndian(envelope.Slice(12, 4));
         var parallelism = BinaryPrimitives.ReadInt32LittleEndian(envelope.Slice(16, 4));
 
-        if (!Argon2id.AreKdfParametersValid(memoryKiB, iterations, parallelism))
+        if (!Argon2Kdf.AreKdfParametersValid(memoryKiB, iterations, parallelism))
         {
             throw new CryptographicException("Vault KDF parameters are invalid.");
         }

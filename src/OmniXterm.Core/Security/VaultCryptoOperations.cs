@@ -16,7 +16,7 @@ internal static class VaultCryptoOperations
 
     public static void ValidateKdfOptions(VaultOptions options)
     {
-        if (!Argon2id.AreKdfParametersValid(
+        if (!Argon2Kdf.AreKdfParametersValid(
                 options.Argon2MemoryKiB,
                 options.Argon2Iterations,
                 options.Argon2Parallelism))
@@ -37,7 +37,7 @@ internal static class VaultCryptoOperations
         {
             ct.ThrowIfCancellationRequested();
             var key = new byte[VaultEnvelope.KeySize];
-            Argon2id.DeriveKey(passwordBytes, salt, memoryKiB, iterations, parallelism, key);
+            Argon2Kdf.DeriveKey(passwordBytes, salt, memoryKiB, iterations, parallelism, key);
             return key;
         }, ct);
     }

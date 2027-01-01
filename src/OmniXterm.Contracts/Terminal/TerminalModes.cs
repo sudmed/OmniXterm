@@ -18,6 +18,7 @@ public enum TerminalModeFlags : uint
     InsertMode = 1 << 11,
     LineFeedNewLine = 1 << 12,
     FocusReporting = 1 << 13,
+    SynchronizedOutput = 1 << 14,
 }
 
 public enum CursorStyle

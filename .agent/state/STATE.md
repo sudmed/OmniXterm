@@ -3,8 +3,8 @@
 - **Project:** OmniXterm (Windows 10 build 19041+ / Windows 11 x64)
 - **Current Milestone:** M2 (M1 completed)
 - **Active Task:** none
-- **Last Completed Task:** M2-05a
-- **Last Green Main Commit:** `698cfc9`
+- **Last Completed Task:** M2-05b
+- **Last Green Main Commit:** `b091c6c`
 - **Known Risks / Blockers:** none
 
 ## Completed Task Log
@@ -29,3 +29,4 @@
 - **M2-R3** (`feat/m2-r3-core-pinvoke-backups-scrollback`): Relocated all Win32 security classes (`WindowsCredentialStore`, `WindowsCredentialSecretProvider`, `WindowsDataProtector`, `WindowsHelloUnlockProvider`, `WindowsSystemLockMonitor`, `SafeCredentialHandle`) from `OmniXterm.Core` to `OmniXterm.Protocols.Local/Security`, annotated `DllImport` declarations with `System32` search paths, and enforced zero Core P/Invokes via `CorePInvokeBoundaryTests`. Added `vault.oxv.bak1..3` rotation on save with backup purge on `RotateMasterPasswordAsync`, and upgraded `*.oxsb` disk scrollback to Brotli (`Fastest`) + ephemeral RAM-only AES-256-GCM encryption with current-user NTFS ACLs and startup orphan cleanup.
 - **M2-04** (`feat/m2-04-ssh-config-and-importers`): Implemented OpenSSH `~/.ssh/config` parser (`Include` globs, `Match` without executing `Match exec`, `ProxyJump`, `ProxyCommand` SHA-256 consent in gitignored `local-trust.json`, and debounced `FileSystemWatcher`) plus safe-by-default importers for `.mxtsessions`, PuTTY `.reg` (UTF-16LE BOM, UTF-8, CP1251 REGEDIT4 byte-level `%XX` Cyrillic decoding), `.rdp`, Ansible INI/YAML, and CSV/JSON. Stripped plaintext passwords and startup autocommands into `ImportResult.Warnings` and serialized benchmark tests under `SerialPerformanceBenchmarksCollection`, verified with 732/732 unit tests green.
 - **M2-05a** (`feat/m2-05a-composition-root-session-tree-vault-ui`): Introduced shared `AppCompositionRoot` used identically by `App.axaml.cs` and `OmniXterm.UiTests` to wire `MainWindow`, sessions repository/inheritance/search, OpenSSH watcher, importers, and Vault services. Built virtualized `SessionTreeView` (nested folders, tags, color badges, favorites, recents, instant fuzzy filter, Quick Connect), `SessionEditorWindow`, `FolderEditorWindow`, `ImportSessionsDialog`, and `VaultDialog` (lock/unlock, secret CRUD, KDBX v4 import) using Avalonia compiled bindings, verified with 750/750 tests green.
+- **M2-05b** (`feat/m2-05b-session-logger-uia-vt-osc-v2`): Completed Milestone M2 with automatic `Plain`/`ANSI`/`HTML` session logging (`SecretRedactingSessionLogger`, templated path resolver, `PolicyService` forced-directory enforcement, and zero-canary-leak redaction). Added `TerminalControlAutomationPeer` for Windows UIA inspection/E2E verification, plus VT/OSC v2 invariants (DEC `?2026` synchronized output, sanitized OSC 0/2 titles, OSC 8 `https`/`http`/`mailto` scheme allowlist, and OSC 133/633 semantic prompt tracking with copy last 1..N command outputs), verified across 832/832 unit, UI, and E2E tests.

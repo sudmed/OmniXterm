@@ -6,8 +6,31 @@
   <Grid ColumnDefinitions="*,Auto">
     <term:TerminalControl x:Name="Terminal"
                           Grid.Column="0"
+                          AutomationProperties.AutomationId="TerminalControl"
+                          AutomationProperties.Name="Terminal"
                           HorizontalAlignment="Stretch"
                           VerticalAlignment="Stretch" />
+
+    <Border x:Name="SessionLoggingBadge"
+            Grid.Column="0"
+            IsVisible="False"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Margin="0,0,12,8"
+            Padding="7,2"
+            CornerRadius="10"
+            Background="#8B1E1E"
+            BorderBrush="#F1707A"
+            BorderThickness="1"
+            ZIndex="9"
+            AutomationProperties.AutomationId="SessionLoggingIndicator"
+            AutomationProperties.Name="Session Logging Active">
+      <TextBlock x:Name="SessionLoggingBadgeText"
+                 Text="● LOG"
+                 FontSize="10"
+                 FontWeight="SemiBold"
+                 Foreground="#FFFFFF" />
+    </Border>
 
     <term:TerminalSearchBar x:Name="SearchBar"
                             Grid.Column="0"

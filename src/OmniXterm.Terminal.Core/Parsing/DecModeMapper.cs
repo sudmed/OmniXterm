@@ -32,6 +32,7 @@ public static class DecModeMapper
             1048 => new DecModeResolution(TerminalModeFlags.None, true, true, true),
             1049 => new DecModeResolution(TerminalModeFlags.AlternateScreen, true, true, true),
             2004 => Known(TerminalModeFlags.BracketedPaste),
+            2026 => Known(TerminalModeFlags.SynchronizedOutput),
             _ => default,
         };
     }

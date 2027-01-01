@@ -9,14 +9,33 @@ public sealed partial class VtTerminalParser
 
     ITerminalCommandSink? IEscCallbackTarget.Sink => _sink;
 
-    void IOscCallbackTarget.OnTitleChanged(string title) => TitleChanged?.Invoke(title);
+    void IOscCallbackTarget.OnTitleChanged(string title)
+    {
+        if (_sink is Buffer.TerminalScreenBuffer buffer)
+        {
+            buffer.SetTitle(title);
+        }
+
+        TitleChanged?.Invoke(title);
+    }
 
     void IOscCallbackTarget.OnWorkingDirectoryChanged(string uri) => WorkingDirectoryChanged?.Invoke(uri);
 
     void IOscCallbackTarget.OnClipboardWriteRequested(string text) => ClipboardWriteRequested?.Invoke(text);
 
+    void IOscCallbackTarget.OnSemanticMarkerReceived(SemanticPromptMarker marker)
+    {
+        _semanticSink?.RecordSemanticMarker(marker);
+        SemanticMarkerReceived?.Invoke(marker);
+    }
+
     void IOscCallbackTarget.OnHyperlinkChanged(TerminalHyperlink? hyperlink)
     {
+        if (hyperlink is null && _activeHyperlink is null)
+        {
+            return;
+        }
+
         _activeHyperlink = hyperlink;
         CellAttributes attrs = hyperlink is not null
             ? _currentStyle.Attributes | CellAttributes.Hyperlink

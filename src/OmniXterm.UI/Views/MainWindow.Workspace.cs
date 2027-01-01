@@ -29,6 +29,13 @@ public sealed partial class MainWindow
             WorkspaceHost.PtySessionFactory = ptySessionFactory;
             _hasCustomPtyFactory = hasPtyFactoryOverride;
         }
+
+        if (_compositionRoot is not null)
+        {
+            WorkspaceHost.SessionLoggerFactory = _compositionRoot.SessionLoggerFactory;
+            WorkspaceHost.DefaultLogDirectory = _compositionRoot.Paths.LogsDirectory;
+            WorkspaceHost.SecretRedactor = _compositionRoot.SecretRedactor;
+        }
     }
 
     private TerminalHostView InitializeInitialWorkspaceTab(WorkspaceTab? initialTab)
@@ -54,6 +61,8 @@ public sealed partial class MainWindow
         WorkspaceHost.TabTearOffRequested += OnTabTearOffRequested;
         WorkspaceHost.LastTabClosed += OnLastTabClosed;
         WorkspaceHost.ActiveTabTitleChanged += OnActiveTabTitleChanged;
+        WorkspaceHost.ActiveSessionLoggingStateChanged += OnActiveSessionLoggingStateChanged;
+        WorkspaceHost.StatusNotificationRequested += SetStatus;
         WorkspaceHost.DetectedShellsChanged += OnWorkspaceDetectedShellsChanged;
         WorkspaceHost.SelectedDefaultShellChanged += OnWorkspaceSelectedDefaultShellChanged;
     }
@@ -65,6 +74,8 @@ public sealed partial class MainWindow
         WorkspaceHost.TabTearOffRequested -= OnTabTearOffRequested;
         WorkspaceHost.LastTabClosed -= OnLastTabClosed;
         WorkspaceHost.ActiveTabTitleChanged -= OnActiveTabTitleChanged;
+        WorkspaceHost.ActiveSessionLoggingStateChanged -= OnActiveSessionLoggingStateChanged;
+        WorkspaceHost.StatusNotificationRequested -= SetStatus;
         WorkspaceHost.DetectedShellsChanged -= OnWorkspaceDetectedShellsChanged;
         WorkspaceHost.SelectedDefaultShellChanged -= OnWorkspaceSelectedDefaultShellChanged;
     }
@@ -114,6 +125,17 @@ public sealed partial class MainWindow
         if (DataContext is MainWindowViewModel vm)
         {
             vm.Title = AppMetadata.FormatWindowTitle(tabTitle);
+        }
+    }
+
+    private void OnActiveSessionLoggingStateChanged(bool isActive, string? filePath)
+    {
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.IsSessionLoggingActive = isActive;
+            vm.SessionLoggingLabel = isActive && !string.IsNullOrWhiteSpace(filePath)
+                ? $"● LOG: {Path.GetFileName(filePath)}"
+                : string.Empty;
         }
     }
 }

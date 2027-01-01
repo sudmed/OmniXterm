@@ -42,6 +42,7 @@ public sealed partial class TerminalControl : Control
         ClipToBounds = true;
         Cursor = new Cursor(StandardCursorType.Ibeam);
         AutomationProperties.SetAutomationId(this, "TerminalControl");
+        AutomationProperties.SetName(this, "Terminal");
 
         _clipboard = new AvaloniaTerminalClipboard(this);
         _multiLinePasteConfirmer = new WindowMultiLinePasteConfirmer(this);
@@ -155,6 +156,13 @@ public sealed partial class TerminalControl : Control
 
     public void RequestRedraw()
     {
+        if (IsSynchronizedOutputDeferred)
+        {
+            _redrawPending = true;
+            EnsureSyncOutputSafetyTimerStarted();
+            return;
+        }
+
         if (!_redrawPending)
         {
             _redrawPending = true;
@@ -208,6 +216,7 @@ public sealed partial class TerminalControl : Control
     {
         _redrawTimer.Stop();
         _cursorBlinkTimer.Stop();
+        StopSyncOutputSafetyTimer();
         _redrawPending = false;
     }
 
@@ -256,11 +265,14 @@ public sealed partial class TerminalControl : Control
             return;
         }
 
-        _redrawPending = false;
-        ClampScrollOffset();
-        TrackBufferCursorState(_screenBuffer);
-        SyncCursorBlinkTimer();
-        InvalidateVisual();
+        if (IsSynchronizedOutputDeferred)
+        {
+            _redrawTimer.Stop();
+            EnsureSyncOutputSafetyTimerStarted();
+            return;
+        }
+
+        FlushPendingRedrawNow();
     }
 
     private void ClampScrollOffset()

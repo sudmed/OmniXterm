@@ -17,7 +17,12 @@ public sealed record SessionLogOptions(
 public sealed record SessionLogContext(
     string SessionName,
     string Host,
-    DateTimeOffset StartedAtUtc);
+    DateTimeOffset StartedAtUtc)
+{
+    public string? Username { get; init; }
+
+    public string? Protocol { get; init; }
+}
 
 public interface ISessionLogger : IAsyncDisposable
 {

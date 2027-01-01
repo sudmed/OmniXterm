@@ -75,6 +75,10 @@ public sealed partial class WorkspaceHostView
                 RunUiAsync(CloseActivePaneOrTabAsync, "CloseActivePaneOrTab");
                 return true;
 
+            case Key.O:
+                RunUiAsync(() => CopyActiveCommandOutputsAsync(1), "CopyLastCommandOutput");
+                return true;
+
             default:
                 return false;
         }

@@ -21,6 +21,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isSidebarCollapsed;
 
+    [ObservableProperty]
+    private bool _isSessionLoggingActive;
+
+    [ObservableProperty]
+    private string _sessionLoggingLabel = string.Empty;
+
     public MainWindowViewModel(SessionTreeViewModel? sessionTree = null)
     {
         SessionTree = sessionTree;

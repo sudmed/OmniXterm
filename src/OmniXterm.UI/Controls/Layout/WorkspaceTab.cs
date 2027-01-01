@@ -11,6 +11,7 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
     private readonly Func<string, TerminalHostView> _hostFactory;
     private readonly Dictionary<string, TerminalHostView> _hosts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Action<string>> _titleHandlers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Action<bool, string?>> _loggingHandlers = new(StringComparer.Ordinal);
 
     private Action<TerminalHostView, LocalShellInfo?>? _paneInitialized;
     private long _paneSequence;
@@ -75,6 +76,8 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
 
     public bool HasAttachedSessions => _hosts.Values.Any(h => h.HasAttachedSession);
 
+    public bool HasActiveSessionLoggers => _hosts.Values.Any(h => h.IsSessionLoggingActive);
+
     public event Action? LayoutChanged;
 
     public event Action<string, double>? BranchResized;
@@ -82,6 +85,8 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
     public event Action<string>? FocusChanged;
 
     public event Action<string>? TitleChanged;
+
+    public event Action<bool, string?>? ActivePaneLoggingStateChanged;
 
     public TerminalHostView GetHost(string paneId)
     {
@@ -120,6 +125,7 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
 
         LayoutChanged?.Invoke();
         FocusChanged?.Invoke(FocusedPaneId);
+        NotifyActivePaneLoggingState();
         ActiveTerminalHost?.TerminalControl.Focus();
         return newPaneId;
     }
@@ -150,6 +156,7 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
 
         LayoutChanged?.Invoke();
         FocusChanged?.Invoke(FocusedPaneId);
+        NotifyActivePaneLoggingState();
         ActiveTerminalHost?.TerminalControl.Focus();
 
         if (removedHost is not null)
@@ -207,6 +214,7 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
 
         LayoutChanged?.Invoke();
         FocusChanged?.Invoke(FocusedPaneId);
+        NotifyActivePaneLoggingState();
         ActiveTerminalHost?.TerminalControl.Focus();
 
         await LayoutDisposal.DisposeAllAsync(removedHosts, static host => host.DisposeAsync()).ConfigureAwait(true);
@@ -226,6 +234,7 @@ public sealed partial class WorkspaceTab : IAsyncDisposable
         if (changed)
         {
             FocusChanged?.Invoke(FocusedPaneId);
+            NotifyActivePaneLoggingState();
         }
 
         return true;

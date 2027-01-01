@@ -278,6 +278,7 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
         RebuildTabStrip();
 
         ActiveTabChanged?.Invoke(tab);
+        SyncActiveTabLoggingIndicator();
         if (tab is not null)
         {
             ActiveTabTitleChanged?.Invoke(tab.Title);
@@ -307,6 +308,7 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
         Action<string> handler = title => OnTabTitleChanged(tab, title);
         _tabTitleHandlers[tab.TabId] = handler;
         tab.TitleChanged += handler;
+        SubscribeTabLogging(tab);
     }
 
     private void UnsubscribeTab(WorkspaceTab tab)
@@ -315,6 +317,8 @@ public sealed partial class WorkspaceHostView : UserControl, IAsyncDisposable
         {
             tab.TitleChanged -= handler;
         }
+
+        UnsubscribeTabLogging(tab);
     }
 
     private void OnTabTitleChanged(WorkspaceTab tab, string newTitle)

@@ -111,6 +111,7 @@ public sealed partial class WorkspaceHostView
             return;
         }
 
+        _sessionManager.ConfigurePaneHost(host, explicitShell);
         _ = _sessionManager.BeginStartPaneSession(host, explicitShell);
     }
 

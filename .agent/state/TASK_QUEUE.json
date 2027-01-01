@@ -288,8 +288,8 @@
         "Implements DEC ?2026 synchronized output, sanitized OSC 0/2 titles, OSC 8 scheme allowlist (https/http/mailto only), and OSC 133/633 markers with copy last 1..N command outputs",
         "MANDATORY ORCHESTRATOR STOP CHECKPOINT at end of Milestone M2"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 2
     },
 
     {

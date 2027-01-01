@@ -13,6 +13,7 @@ public sealed partial class VtTerminalParser :
 
     private readonly ITerminalCommandSink? _sink;
     private readonly ITerminalAsciiRunSink? _asciiRunSink;
+    private readonly ISemanticPromptSink? _semanticSink;
     private readonly CsiParameterBuffer _params = new();
     private readonly OscDispatcher _osc;
 
@@ -39,6 +40,7 @@ public sealed partial class VtTerminalParser :
     {
         _sink = sink;
         _asciiRunSink = sink as ITerminalAsciiRunSink;
+        _semanticSink = sink as ISemanticPromptSink;
         _osc = new OscDispatcher(maxOscPayloadBytes);
         ResetInternal(notifySink: false);
     }
@@ -64,6 +66,8 @@ public sealed partial class VtTerminalParser :
     public event Action<ReadOnlyMemory<byte>>? ResponseGenerated;
 
     public event Action? BellRang;
+
+    public event Action<SemanticPromptMarker>? SemanticMarkerReceived;
 
     public void Feed(ReadOnlySpan<byte> utf8Bytes)
     {

@@ -3,7 +3,7 @@
 - **Project:** OmniXterm (Windows 10 build 19041+ / Windows 11 x64)
 - **Current Milestone:** M2 (M1 completed)
 - **Active Task:** none
-- **Last Completed Task:** M2-01
+- **Last Completed Task:** M2-02
 - **Last Green Main Commit:** `d550062` (+ M1-07 PR merge)
 - **Known Risks / Blockers:** none
 
@@ -22,3 +22,4 @@
 - **M1-07** (`feat/m1-07-pane-pty-clipboard-and-shell-picker`): Unified per-pane PTY lifecycle via `WorkspacePaneSessionManager` across tabs, recursive splits, grid presets, tear-off/dock-in, and shutdown; wired `ILocalShellDetector` UI shell picker into `MainWindow` and `WorkspaceHostView`. Stabilized `TerminalControl` cursor blinking/contrast (`TerminalControl.Cursor.cs`, `TerminalPalette`) and smart right-click copy/paste, verified with Avalonia Headless UI and QA regression tests.
 - **M2-Gate** (`feat/m2-00-contracts-gate`): Locked zero-dependency M2 contracts in `OmniXterm.Contracts` (`Config`, `Sessions`, `Security`) covering `IAppDataPathResolver`, `ISessionRepository`, `ISessionInheritanceResolver`, `ISessionSearchService`, `ISessionImporter`, `IOpenSshConfigWatcher`, `ISessionLogger`, `IVaultService`, `ISecretProvider`, `ISecretRedactor`, `EnterprisePolicy`, and platform security abstractions. Verified with contract unit tests in `SessionsAndSecurityContractsTests.cs` and recorded M2-Gate decisions in `.agent/state/DECISIONS.md`.
 - **M2-01** (`feat/m2-01-yaml-sessions-repo`): Implemented `AppDataPathResolver` (AppData vs `./data/` via `portable.marker`), `YamlSessionRepository` (atomic UTF-8 YAML persistence, `SessionNonSecretGuard`, folder/session tree operations), `SessionInheritanceResolver` (root-to-parent folder override merging), and `SessionSearchService` (fuzzy substring/subsequence scoring). Verified with unit, QA, and benchmark tests (10k load = 48.28 ms, 10k fuzzy search = 2.46 ms).
+- **M2-02** (`feat/m2-02-encrypted-vault`): Implemented encrypted `vault.oxv` store with RFC 9106 Argon2id (m=64MB, t=3, p=4), AES-256-GCM per-record encryption with unique 96-bit nonces and AAD binding, optional Win10 DPAPI / Windows Hello unlock, idle auto-lock, `SessionSwitch` lock, and `CryptographicOperations.ZeroMemory` key clearing. Verified wrong-password rejection, 1-byte tamper detection, and master password rotation across 373 unit and 103 UI tests.

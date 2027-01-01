@@ -3,6 +3,9 @@
     <TargetFramework>net9.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="OmniXterm.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\OmniXterm.Contracts\OmniXterm.Contracts.csproj" />
   </ItemGroup>
 </Project>

@@ -1,10 +1,10 @@
 # OmniXterm
 
-> [Русская версия](README.ru.md)
+> [Русская версия](README.ru.md) | [License: Apache-2.0](LICENSE)
 
 **OmniXterm** is a fast, native, zero-telemetry all-in-one terminal, remote session manager, and DevOps/network toolkit for **Windows 10 (build 19041+) and Windows 11 (x64)**.
 
-Built on **.NET 9**, **Avalonia UI 11 (Skia GPU)**, and native Windows APIs — without Chromium/WebView2 overhead.
+Built on **.NET 10 LTS**, **Avalonia UI 11 (Skia GPU)**, and native Windows APIs — without Chromium/WebView2 overhead.
 
 > **Status:** Active development (see `.agent/state/TASK_QUEUE.json` for roadmap `M0`–`M7`).
 
@@ -27,7 +27,7 @@ Built on **.NET 9**, **Avalonia UI 11 (Skia GPU)**, and native Windows APIs — 
 
 ### Sessions, Automation & Tunneling
 - **Unlimited Session Tree:** Nested folders with hierarchical setting inheritance, tags, color badges, favorites, recent history, and instant fuzzy search (10k+ sessions).
-- **Live Sync & Importers:** Auto-reloading OpenSSH `~/.ssh/config` (`Include`, `Match`, `ProxyJump`) plus importers for PuTTY, `.rdp`, Ansible INI/YAML, CSV/JSON, and legacy session exports.
+- **Live Sync & Importers:** Auto-reloading OpenSSH `~/.ssh/config` (`Include`, `Match`, `ProxyJump`) plus importers for PuTTY, `.rdp`, Ansible INI/YAML, CSV/JSON, and MXT Sessions (`*.mxtsessions`).
 - **SSH Tunnel Manager:** Local (`-L`), Remote (`-R`), and Dynamic SOCKS5 (`-D`) tunnels, jump chains, named groups, auto-start, exponential-backoff reconnect, and live traffic/latency metrics.
 - **Multi-Execution:** Live keystroke mirroring and Command Staging Bar across selected panes or tag groups, red visual warning banner for `prod`/`critical` hosts, and dangerous command confirmation guard (`rm -rf`, `mkfs`, `dd`, `reboot`, `DROP TABLE`, etc.).
 - **YAML Macro Engine & Recorder:** Git-friendly YAML DSL (`expect`, `send`, `send_line`, `send_key`, `wait_ms`, `prompt_var`, Vault-backed `send_secret`), live keystroke recorder, and `OnConnect`/hotkey bindings.
@@ -50,7 +50,8 @@ Built on **.NET 9**, **Avalonia UI 11 (Skia GPU)**, and native Windows APIs — 
 
 ## Architecture & Requirements
 - **OS:** Windows 10 (build 19041 / 2004+) or Windows 11 x64
-- **SDK:** .NET 9 SDK (`net9.0-windows10.0.19041.0`)
+- **SDK:** .NET 10 LTS SDK (`net10.0-windows10.0.19041.0` / `net10.0`)
+- **License:** [Apache-2.0](LICENSE)
 - **Structure:** Clean modular solution (`Contracts` -> `Core` / `Terminal.Core` -> `Protocols.*` / `Servers` / `Tools` -> `UI` / `Customizer`) enforced via `NetArchTest` and automated unit, headless Avalonia UI, Docker protocol integration, and FlaUI E2E tests.
 
 ```powershell

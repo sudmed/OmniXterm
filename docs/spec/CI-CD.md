@@ -4,7 +4,7 @@
 Provides deterministic, reproducible local & CI protocol servers with **zero external internet dependencies during test runs**:
 1. **`openssh-target`** (port `2222`): OpenSSH 9.x accepting:
    - Password auth (`testuser` / `TEST_ONLY_pass123`)
-   - Ephemeral test Ed25519 key (`tests/docker/keys/test_ed25519`, marked `TEST_ONLY`)
+   - Ephemeral test Ed25519 key (generated at container startup, marked `TEST_ONLY`)
    - SFTP subsystem enabled with writable `/home/testuser/upload`
    - Keyboard-interactive / PAM enabled
    - TCP forwarding (`AllowTcpForwarding yes`) & X11 forwarding enabled
@@ -16,40 +16,34 @@ Provides deterministic, reproducible local & CI protocol servers with **zero ext
 
 All containers MUST define Docker `healthcheck:` blocks so `docker compose up -d --wait` returns only when every service is ready.
 
-## 2. GitHub Actions Pipeline (`.github/workflows/ci-release.yml`)
-Triggers: `push` to `main`, `pull_request` targeting `main`, and tags matching `v*`.
+## 2. Hardened GitHub Actions Pipeline (`.github/workflows/ci-release.yml`)
+- Header: `# GOVERNANCE_EPOCH: N` (strictly incremented `N -> N+1` whenever protected governance/build/policy/lockfile/script/agent paths change; narrow exception for `dependabot[bot]` 40-char SHA-only bumps).
+- Action Pinning: Every `uses:` MUST be pinned to a verified 40-character commit SHA (maintained by `.github/dependabot.yml` for `github-actions`).
+- Triggers: `push` to `main`, `pull_request` targeting `main`, and tags matching `v*`.
+- Dependent job rule: Every dependent job uses `if: !cancelled()` and fails with `exit 1` in its first step if any upstream `needs.<job>.result != 'success'`.
 
-Jobs:
-1. **`quality-and-tests` (`windows-latest`):**
-   - `powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/anti-stub-check.ps1`
-   - `dotnet build OmniXterm.sln --configuration Release -v:q --nologo /p:TreatWarningsAsErrors=true`
-   - `dotnet format OmniXterm.sln --verify-no-changes --no-restore`
-   - `dotnet test tests/OmniXterm.UnitTests --configuration Release --no-build --verbosity minimal --blame-hang-timeout 30s --collect:"XPlat Code Coverage"`
-   - `dotnet test tests/OmniXterm.UiTests --configuration Release --no-build --verbosity minimal --blame-hang-timeout 30s`
-   - Coverage gate script verifying `>= 85%` line coverage on `OmniXterm.Core`, `OmniXterm.Terminal.Core`, and `OmniXterm.Protocols.Ssh`.
-2. **`integration-protocols` (`ubuntu-latest`):**
-   - Starts `docker compose -f tests/docker/docker-compose.test.yml up -d --wait`
-   - Runs `dotnet test tests/OmniXterm.IntegrationTests --configuration Release --verbosity minimal --blame-hang-timeout 60s`
-   - Always tears down harness (`docker compose down -v`).
-3. **`package-and-e2e` (`windows-latest`, `needs: [quality-and-tests, integration-protocols]`):**
-   - Runs `./scripts/build-release.ps1 -Version "${{ github.ref_name }}"`
-   - Unpacks `./artifacts/OmniXterm-Portable-win-x64.zip` into `./e2e-run/`
-   - Sets `$env:OMNIXTERM_EXE = "$PWD\e2e-run\OmniXterm.exe"`
-   - Runs `dotnet test tests/OmniXterm.E2eTests --configuration Release --verbosity minimal --blame-hang-timeout 60s`
-   - Generates `SHA256SUMS.txt` for all artifacts
-   - Uploads artifacts via `actions/upload-artifact@v4`
-   - On `v*` tag: publishes GitHub Release via `softprops/action-gh-release@v2`.
+Required Check Jobs (5):
+1. **`Pipeline & Governance Guard` (`ubuntu-latest`):**
+   - PowerShell (`ErrorActionPreference = 'Stop'`, `PSNativeCommandUseErrorActionPreference = $true`).
+   - Rejects empty `main...HEAD` diff.
+   - Enforces `# GOVERNANCE_EPOCH` increment on protected paths, bans analyzer/build bypass elements in `*.csproj`, bans `#pragma warning disable` and Security/`CA5*` `SuppressMessage` in `*.cs` diffs, enforces `TASK_QUEUE.json` invariants, bans `Skip` on test attributes, and enforces monotonic test attribute counts.
+2. **`Quality, Build & Unit Tests (Windows)` (`windows-latest`):**
+   - `.NET 10.0.x`, `./scripts/anti-stub-check.ps1`, `dotnet restore OmniXterm.sln --locked-mode`, `dotnet format OmniXterm.sln --verify-no-changes --no-restore`, `dotnet build --configuration Release --no-restore /p:TreatWarningsAsErrors=true`.
+   - Runs `OmniXterm.UnitTests` and `OmniXterm.UiTests`, parses `.trx`, and asserts `notExecuted == 0`, `failed == 0`, `passed == executed`, and `executed >= baseline`.
+3. **`Docker Protocol Integration Tests (Linux)` (`ubuntu-latest`):**
+   - `.NET 10.0.x`, `dotnet restore tests/OmniXterm.IntegrationTests --locked-mode`.
+   - Starts `docker compose -f tests/docker/docker-compose.test.yml up -d --build --wait`, runs `OmniXterm.IntegrationTests` (`Category=Docker`), parses `.trx` against baseline, and always tears down via `docker compose down -v`.
+4. **`Package & Portable E2E Smoke (Windows)` (`windows-latest`):**
+   - Restores with `--locked-mode`, runs `./scripts/build-release.ps1` (which passes `-p:RestoreLockedMode=true`), unpacks `./artifacts/OmniXterm-Portable-win-x64.zip` into `./e2e-run/`, runs `OmniXterm.E2eTests`, parses `.trx` against baseline, and uploads artifacts.
+5. **`CI Gate` (`ubuntu-latest`, `if: always()`):**
+   - Fails unless all 4 upstream required jobs report `result == 'success'`.
 
-## 3. Release Packaging (`scripts/build-release.ps1`)
-1. Publishes self-contained `win-x64` release build (`OmniXterm.UI` + `OmniXterm.Customizer`) with ReadyToRun (`PublishReadyToRun=true`) for fast Windows 10 cold startup.
-2. Packages **Portable ZIP** (`OmniXterm-Portable-win-x64.zip`) including `portable.marker` at archive root.
-3. Builds **InnoSetup Installer** (`OmniXterm-Setup-win-x64.exe`) using `scripts/installer.iss` with `MinVersion=10.0.19041`, optional Start Menu / Desktop shortcuts, and non-admin per-user install option (`PrivilegesRequired=lowest`).
-4. Outputs lowercase `SHA256SUMS.txt`.
+## 3. Release Packaging & NFR Baseline Scripts
+1. `scripts/build-release.ps1`: Publishes self-contained `win-x64` release build (`OmniXterm.UI` + `OmniXterm.Customizer`) with `PublishReadyToRun=true` and `-p:RestoreLockedMode=true`, creates `OmniXterm-Portable-win-x64.zip` (with `portable.marker`), builds `OmniXterm-Setup-win-x64.exe` (InnoSetup `MinVersion=10.0.19041`, `PrivilegesRequired=lowest`), and emits lowercase `SHA256SUMS.txt`.
+2. `scripts/measure-nfr-baseline.ps1`: Launches packaged `OmniXterm.exe`, measures cold start, working set, private memory, and handle count, and guarantees process-tree termination via a real Win32 Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`).
 
 ## 4. Final E2E Smoke Suite (`tests/OmniXterm.E2eTests`)
-Uses `FlaUI.UIA3` against the **actual packaged `OmniXterm.exe`** in Portable mode:
-1. Measures startup time until main window automation element is responsive (`< 1200 ms` target).
-2. Opens a local ConPTY shell tab (`cmd.exe` or `powershell.exe`).
-3. Sends command `echo OMNIXTERM_E2E_OK > e2e_marker.txt` + Enter.
-4. Asserts `e2e_marker.txt` exists and contains `OMNIXTERM_E2E_OK`.
-5. Closes main window cleanly, verifies process exits with code `0` within 5 seconds and leaves 0 crash dumps.
+Verifies the **actual packaged `OmniXterm.exe`** in Portable mode:
+1. Measures startup time until main window is responsive (`< 1200 ms` target).
+2. Verifies portable `./data/` isolation and clean process lifecycle with `0` crash dumps.
+3. In M7-03: verifies FlaUI UIA3 ConPTY command execution + marker file check and clean exit with code `0`.

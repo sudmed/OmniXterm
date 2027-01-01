@@ -207,7 +207,7 @@ public sealed class PortableAppSmokeTests
                 "OmniXterm.UI",
                 "bin",
                 configuration,
-                "net9.0-windows10.0.19041.0");
+                "net10.0-windows10.0.19041.0");
 
             string exePath = Path.Combine(candidate, "OmniXterm.exe");
             Assert.True(File.Exists(exePath), $"Built OmniXterm.exe not found at '{exePath}'.");

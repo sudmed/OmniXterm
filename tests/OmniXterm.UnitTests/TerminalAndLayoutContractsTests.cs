@@ -11,7 +11,7 @@ namespace OmniXterm.UnitTests;
 public sealed class TerminalAndLayoutContractsTests
 {
     [Fact]
-    public void Contracts_Csproj_Has_Zero_Package_And_Project_References_And_Targets_Net9()
+    public void Contracts_Csproj_Has_Zero_Package_And_Project_References_And_Targets_Net10()
     {
         string csprojPath = Path.Combine(
             FindRepositoryRoot(),
@@ -27,7 +27,7 @@ public sealed class TerminalAndLayoutContractsTests
         Assert.Empty(doc.Descendants("Reference"));
 
         string? tfm = doc.Descendants("TargetFramework").SingleOrDefault()?.Value;
-        Assert.Equal("net9.0", tfm);
+        Assert.Equal("net10.0", tfm);
     }
 
     [Fact]

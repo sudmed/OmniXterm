@@ -19,3 +19,5 @@ dotnet_style_qualification_for_field = false:suggestion
 dotnet_style_qualification_for_property = false:suggestion
 dotnet_style_qualification_for_method = false:suggestion
 dotnet_style_qualification_for_event = false:suggestion
+# Temporary until M2-R3 moves P/Invokes and adds DefaultDllImportSearchPaths (flipped to error in M7-02)
+dotnet_diagnostic.CA5392.severity = suggestion

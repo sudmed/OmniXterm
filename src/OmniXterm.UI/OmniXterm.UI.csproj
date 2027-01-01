@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>OmniXterm</AssemblyName>
     <RootNamespace>OmniXterm.UI</RootNamespace>
-    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>

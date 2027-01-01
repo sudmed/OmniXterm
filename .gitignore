@@ -44,8 +44,11 @@ Thumbs.db
 .env.*
 *.pfx
 
-# OmniTerm local artifacts and secrets
+# OmniXterm local artifacts and secrets
 *.otv
+*.oxv*
+*.oxsb
+local-trust.json
 .env
 artifacts/
 e2e-run/

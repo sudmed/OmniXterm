@@ -1,3 +1,4 @@
+# GOVERNANCE_EPOCH: 1
 name: CI and Release
 
 on:
@@ -15,27 +16,263 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality-and-tests:
-    name: Quality, Build & Unit Tests (Windows)
-    runs-on: windows-latest
+  governance-guard:
+    name: Pipeline & Governance Guard
+    runs-on: ubuntu-latest
     steps:
       - name: Configure git line endings
         run: git config --global core.autocrlf false
 
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup .NET 9
-        uses: actions/setup-dotnet@v4
+      - name: Checkout repository (full history)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          dotnet-version: '9.0.x'
+          fetch-depth: 0
+
+      - name: Enforce pipeline, governance, and test invariants
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $workflowPath = '.github/workflows/ci-release.yml'
+          $headWorkflow = Get-Content -Raw -LiteralPath $workflowPath
+          if ($headWorkflow -notmatch '(?m)^#\s*GOVERNANCE_EPOCH:\s*(\d+)\s*$') {
+            throw "Missing '# GOVERNANCE_EPOCH: N' header in $workflowPath."
+          }
+          $headEpoch = [int]$Matches[1]
+          Write-Host "HEAD GOVERNANCE_EPOCH = $headEpoch"
+
+          # Validate all tracked *.csproj files against banned analyzer/build bypass elements
+          $csprojBanRegex = '<(?:NoWarn|RunAnalyzers|Import|UsingTask|Target|Exec)\b|<TreatWarningsAsErrors>\s*false|<EnableNETAnalyzers>\s*false|<AnalysisMode>\s*None|<AnalysisLevel>\s*none|<IsTestProject>\s*false'
+          $csprojFiles = @(git ls-files '*.csproj')
+          foreach ($csproj in $csprojFiles) {
+            $xmlText = Get-Content -Raw -LiteralPath $csproj
+            if ($xmlText -imatch $csprojBanRegex) {
+              throw "Forbidden MSBuild element or analyzer bypass detected in '$csproj': $($Matches[0])"
+            }
+          }
+
+          # Validate no Skip attribute on any test fact/theory across tests/
+          $testAttrRegex = [regex]'\[(?:Avalonia)?(?:Fact|Theory)(?:Attribute)?(\b|\()'
+          $skipBanRegex = [regex]'(?m)^\s*\[(?:Avalonia)?(?:Fact|Theory)(?:Attribute)?\s*\([^]]*\bSkip\s*='
+          $headTestFiles = @(git ls-files 'tests/*.cs' 'tests/**/*.cs')
+          $headTestCount = 0
+          foreach ($tf in $headTestFiles) {
+            $content = Get-Content -Raw -LiteralPath $tf
+            if ($skipBanRegex.IsMatch($content)) {
+              throw "Forbidden Skip attribute on test detected in '$tf'."
+            }
+            $headTestCount += $testAttrRegex.Matches($content).Count
+          }
+          Write-Host "HEAD test attribute count = $headTestCount"
+
+          if ($env:EVENT_NAME -ne 'pull_request') {
+            Write-Host "Non-PR event ($env:EVENT_NAME): static governance checks passed."
+            exit 0
+          }
+
+          $baseRef = "origin/$($env:BASE_REF)"
+          $changedFiles = @(git diff --name-only "$baseRef...HEAD" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+          if ($changedFiles.Count -eq 0) {
+            throw "Empty diff between $baseRef and HEAD is rejected."
+          }
+          Write-Host "Changed files ($($changedFiles.Count)):"
+          $changedFiles | ForEach-Object { Write-Host "  $_" }
+
+          # Determine base GOVERNANCE_EPOCH (0 if absent in pre-governance base)
+          $baseEpoch = 0
+          $baseWorkflowExists = @(git ls-tree --name-only $baseRef -- $workflowPath)
+          if ($baseWorkflowExists.Count -gt 0) {
+            $baseWorkflow = (git show "${baseRef}:${workflowPath}") -join "`n"
+            if ($baseWorkflow -match '(?m)^#\s*GOVERNANCE_EPOCH:\s*(\d+)\s*$') {
+              $baseEpoch = [int]$Matches[1]
+            }
+          }
+          $epochBumped = ($headEpoch -eq ($baseEpoch + 1))
+          if (($headEpoch -ne $baseEpoch) -and (-not $epochBumped)) {
+            throw "Invalid GOVERNANCE_EPOCH transition: $baseEpoch -> $headEpoch (must stay equal or increment strictly by +1)."
+          }
+
+          # Protected paths check
+          $protectedPatterns = @(
+            '^\.github/workflows/',
+            '^\.github/dependabot\.yml$',
+            '(^|/)Directory\.Build\.',
+            '(^|/)Directory\.Packages\.props$',
+            '(^|/)Directory\.Solution\.',
+            '(^|/)packages\.lock\.json$',
+            '\.rsp$',
+            '(^|/)GlobalSuppressions\.cs$',
+            '^global\.json$',
+            '^nuget\.config$',
+            '(^|/)\.editorconfig$',
+            '\.globalconfig$',
+            '\.ruleset$',
+            '^LICENSE$',
+            '^GEMINI\.md$',
+            '^scripts/',
+            '^\.agent/rules/',
+            '^\.agent/prompts/',
+            '^\.agent/workflows/',
+            '^tests/docker/',
+            '(^|/)ArchitectureTests\.cs$',
+            '(^|/)SolutionPolicyTests\.cs$',
+            '(^|/)CiAndHarnessPolicyTests\.cs$',
+            '(^|/)AntiStubScriptTests\.cs$'
+          )
+
+          $touchedProtected = @()
+          foreach ($file in $changedFiles) {
+            $norm = $file -replace '\\', '/'
+            foreach ($pat in $protectedPatterns) {
+              if ($norm -imatch $pat) {
+                $touchedProtected += $norm
+                break
+              }
+            }
+          }
+
+          if ($touchedProtected.Count -gt 0 -and -not $epochBumped) {
+            $dependabotAllowed = $false
+            if ($env:GITHUB_ACTOR -eq 'dependabot[bot]') {
+              $nonWorkflow = @($changedFiles | Where-Object { $_ -ne $workflowPath -and $_ -ne '.github/dependabot.yml' })
+              if ($nonWorkflow.Count -eq 0) {
+                $wfDiffLines = @(git diff --unified=0 "$baseRef...HEAD" -- $workflowPath |
+                  Where-Object { $_ -match '^[+-]' -and $_ -notmatch '^[+-]{3}' })
+                $nonUsesLines = @($wfDiffLines | Where-Object {
+                  $_ -notmatch '^[+-]\s*-?\s*uses:\s*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}(\s+#.*)?$'
+                })
+                if ($nonUsesLines.Count -eq 0) {
+                  $dependabotAllowed = $true
+                  Write-Host "Allowing dependabot[bot] SHA-only action pin update without GOVERNANCE_EPOCH bump."
+                }
+              }
+            }
+            if (-not $dependabotAllowed) {
+              throw "Protected path(s) modified without strict GOVERNANCE_EPOCH increment ($baseEpoch -> $($baseEpoch + 1)): $($touchedProtected -join ', ')"
+            }
+          }
+
+          # Ban #pragma warning disable and Security/CA5* SuppressMessage in C# diffs
+          $changedCsFiles = @($changedFiles | Where-Object { $_ -imatch '\.cs$' })
+          if ($changedCsFiles.Count -gt 0) {
+            $csDiff = @(git diff --unified=0 "$baseRef...HEAD" -- '*.cs')
+            foreach ($line in $csDiff) {
+              if ($line -match '^\+(?!\+\+)') {
+                if ($line -match '#pragma\s+warning\s+disable') {
+                  throw "Forbidden '#pragma warning disable' added in C# diff: $line"
+                }
+                if ($line -match 'SuppressMessage.*(?:Security|CA5\d{3})') {
+                  throw "Forbidden Security/CA5* SuppressMessage added in C# diff: $line"
+                }
+              }
+            }
+            foreach ($csFile in $changedCsFiles) {
+              if (Test-Path -LiteralPath $csFile) {
+                $csText = Get-Content -Raw -LiteralPath $csFile
+                if ($csText -match '(?s)\[(?:[A-Za-z0-9_.]+\.)?SuppressMessage(?:Attribute)?\s*\([^]]*(?:Security|CA5\d{3})[^]]*\]') {
+                  throw "Forbidden Security/CA5* SuppressMessage attribute in '$csFile'."
+                }
+              }
+            }
+          }
+
+          # Enforce TASK_QUEUE.json invariants
+          $queuePath = '.agent/state/TASK_QUEUE.json'
+          if ($changedFiles -contains $queuePath) {
+            $headQueue = Get-Content -Raw -LiteralPath $queuePath | ConvertFrom-Json
+            if (-not $epochBumped) {
+              $baseQueueExists = @(git ls-tree --name-only $baseRef -- $queuePath)
+              if ($baseQueueExists.Count -eq 0) {
+                throw "Base $queuePath missing without GOVERNANCE_EPOCH bump."
+              }
+              $baseQueue = ((git show "${baseRef}:${queuePath}") -join "`n") | ConvertFrom-Json
+              if ($baseQueue.tasks.Count -ne $headQueue.tasks.Count) {
+                throw "TASK_QUEUE.json task count changed ($($baseQueue.tasks.Count) -> $($headQueue.tasks.Count)) without GOVERNANCE_EPOCH bump."
+              }
+
+              $immutableFields = @('id', 'title', 'milestone', 'spec_files', 'context_files', 'acceptance_criteria')
+              $mutatedTaskIds = @()
+              for ($i = 0; $i -lt $baseQueue.tasks.Count; $i++) {
+                $bt = $baseQueue.tasks[$i]
+                $ht = $headQueue.tasks[$i]
+                foreach ($field in $immutableFields) {
+                  $bv = ($bt.$field | ConvertTo-Json -Compress -Depth 10)
+                  $hv = ($ht.$field | ConvertTo-Json -Compress -Depth 10)
+                  if ($bv -ne $hv) {
+                    throw "Immutable TASK_QUEUE.json field '$field' changed on task '$($bt.id)' without GOVERNANCE_EPOCH bump."
+                  }
+                }
+                if (($bt.status -ne $ht.status) -or ($bt.retries -ne $ht.retries)) {
+                  $mutatedTaskIds += $ht.id
+                }
+              }
+
+              if ($env:HEAD_REF -match '^feat/(.+)$') {
+                $branchSlug = $Matches[1].ToLowerInvariant()
+                foreach ($tid in $mutatedTaskIds) {
+                  $expectedPrefix = "$($tid.ToLowerInvariant())-"
+                  if (-not ($branchSlug.StartsWith($expectedPrefix) -or $branchSlug -eq $tid.ToLowerInvariant())) {
+                    throw "Branch '$($env:HEAD_REF)' mutated task '$tid' outside its own task scope."
+                  }
+                }
+              } elseif ($mutatedTaskIds.Count -gt 0) {
+                throw "TASK_QUEUE.json mutated on non-feat branch '$($env:HEAD_REF)' without GOVERNANCE_EPOCH bump."
+              }
+            }
+          }
+
+          # Enforce monotonic test count across tests/
+          $baseTestFiles = @(git ls-tree -r --name-only $baseRef -- tests/ | Where-Object { $_ -imatch '\.cs$' })
+          $baseTestCount = 0
+          foreach ($btf in $baseTestFiles) {
+            $baseContent = (git show "${baseRef}:${btf}") -join "`n"
+            $baseTestCount += $testAttrRegex.Matches($baseContent).Count
+          }
+          Write-Host "Monotonic test count check: base=$baseTestCount, head=$headTestCount"
+          if ($headTestCount -lt $baseTestCount) {
+            throw "Test attribute count regressed: $baseTestCount -> $headTestCount."
+          }
+
+          Write-Host "Pipeline & Governance Guard passed."
+
+  quality-and-tests:
+    name: Quality, Build & Unit Tests (Windows)
+    runs-on: windows-latest
+    needs: [governance-guard]
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Verify upstream jobs succeeded
+        shell: pwsh
+        run: |
+          if ("${{ needs.governance-guard.result }}" -ne "success") {
+            Write-Error "Upstream job governance-guard did not succeed (${{ needs.governance-guard.result }})."
+            exit 1
+          }
+
+      - name: Configure git line endings
+        run: git config --global core.autocrlf false
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
 
       - name: Anti-stub check
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/anti-stub-check.ps1
 
-      - name: Restore dependencies
-        run: dotnet restore OmniXterm.sln
+      - name: Restore dependencies (locked mode)
+        run: dotnet restore OmniXterm.sln --locked-mode
 
       - name: Verify code formatting
         run: dotnet format OmniXterm.sln --verify-no-changes --no-restore
@@ -43,38 +280,90 @@ jobs:
       - name: Build solution (Release, Warnings as Errors)
         run: dotnet build OmniXterm.sln --configuration Release --no-restore -v:q --nologo /p:TreatWarningsAsErrors=true
 
-      - name: Run unit tests
-        run: dotnet test tests/OmniXterm.UnitTests --configuration Release --no-build --verbosity minimal --blame-hang-timeout 30s
-
-      - name: Run UI tests (when present)
+      - name: Run unit tests and assert TRX baseline
         shell: pwsh
         run: |
-          if (Test-Path -LiteralPath "tests/OmniXterm.UiTests/OmniXterm.UiTests.csproj") {
-            dotnet test tests/OmniXterm.UiTests --configuration Release --no-build --verbosity minimal --blame-hang-timeout 30s
-          } else {
-            Write-Host "tests/OmniXterm.UiTests not present yet; skipping."
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $trxDir = Join-Path $PWD "TestResults/ci-unit"
+          if (Test-Path -LiteralPath $trxDir) { Remove-Item -LiteralPath $trxDir -Recurse -Force }
+          dotnet test tests/OmniXterm.UnitTests --configuration Release --no-build --verbosity minimal --blame-hang-timeout 30s --results-directory $trxDir --logger "trx;LogFileName=unit-tests.trx"
+          [xml]$trx = Get-Content -Raw -LiteralPath (Join-Path $trxDir "unit-tests.trx")
+          $c = $trx.TestRun.ResultSummary.Counters
+          $executed = [int]$c.executed; $passed = [int]$c.passed; $failed = [int]$c.failed; $notExecuted = [int]$c.notExecuted
+          $baseline = 370
+          Write-Host "UnitTests TRX: executed=$executed passed=$passed failed=$failed notExecuted=$notExecuted baseline=$baseline"
+          if ($notExecuted -ne 0 -or $failed -ne 0 -or $passed -ne $executed -or $executed -lt $baseline) {
+            throw "UnitTests TRX gate failed."
+          }
+
+      - name: Run UI tests and assert TRX baseline
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $trxDir = Join-Path $PWD "TestResults/ci-ui"
+          if (Test-Path -LiteralPath $trxDir) { Remove-Item -LiteralPath $trxDir -Recurse -Force }
+          dotnet test tests/OmniXterm.UiTests --configuration Release --no-build --verbosity minimal --blame-hang-timeout 30s --results-directory $trxDir --logger "trx;LogFileName=ui-tests.trx"
+          [xml]$trx = Get-Content -Raw -LiteralPath (Join-Path $trxDir "ui-tests.trx")
+          $c = $trx.TestRun.ResultSummary.Counters
+          $executed = [int]$c.executed; $passed = [int]$c.passed; $failed = [int]$c.failed; $notExecuted = [int]$c.notExecuted
+          $baseline = 100
+          Write-Host "UiTests TRX: executed=$executed passed=$passed failed=$failed notExecuted=$notExecuted baseline=$baseline"
+          if ($notExecuted -ne 0 -or $failed -ne 0 -or $passed -ne $executed -or $executed -lt $baseline) {
+            throw "UiTests TRX gate failed."
           }
 
   integration-protocols:
     name: Docker Protocol Integration Tests (Linux)
     runs-on: ubuntu-latest
+    needs: [governance-guard]
+    if: ${{ !cancelled() }}
     steps:
+      - name: Verify upstream jobs succeeded
+        shell: pwsh
+        run: |
+          if ("${{ needs.governance-guard.result }}" -ne "success") {
+            Write-Error "Upstream job governance-guard did not succeed (${{ needs.governance-guard.result }})."
+            exit 1
+          }
+
       - name: Configure git line endings
         run: git config --global core.autocrlf false
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Setup .NET 9
-        uses: actions/setup-dotnet@v4
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: '10.0.x'
+
+      - name: Restore integration tests (locked mode)
+        run: dotnet restore tests/OmniXterm.IntegrationTests --locked-mode
 
       - name: Start Docker protocol test harness
         run: docker compose -f tests/docker/docker-compose.test.yml up -d --build --wait
 
-      - name: Run Docker protocol integration tests
-        run: dotnet test tests/OmniXterm.IntegrationTests --configuration Release --verbosity minimal --blame-hang-timeout 60s --filter "Category=Docker"
+      - name: Run Docker protocol integration tests and assert TRX baseline
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $trxDir = Join-Path $PWD "TestResults/ci-integration"
+          if (Test-Path -LiteralPath $trxDir) { Remove-Item -LiteralPath $trxDir -Recurse -Force }
+          dotnet test tests/OmniXterm.IntegrationTests --configuration Release --no-restore --verbosity minimal --blame-hang-timeout 60s --filter "Category=Docker" --results-directory $trxDir --logger "trx;LogFileName=integration-tests.trx"
+          [xml]$trx = Get-Content -Raw -LiteralPath (Join-Path $trxDir "integration-tests.trx")
+          $c = $trx.TestRun.ResultSummary.Counters
+          $executed = [int]$c.executed; $passed = [int]$c.passed; $failed = [int]$c.failed; $notExecuted = [int]$c.notExecuted
+          $baseline = 9
+          Write-Host "IntegrationTests TRX: executed=$executed passed=$passed failed=$failed notExecuted=$notExecuted baseline=$baseline"
+          if ($notExecuted -ne 0 -or $failed -ne 0 -or $passed -ne $executed -or $executed -lt $baseline) {
+            throw "IntegrationTests TRX gate failed."
+          }
 
       - name: Dump Docker harness logs on failure
         if: failure()
@@ -89,18 +378,30 @@ jobs:
   package-and-e2e:
     name: Package & Portable E2E Smoke (Windows)
     runs-on: windows-latest
-    needs: [quality-and-tests, integration-protocols]
+    needs: [governance-guard, quality-and-tests, integration-protocols]
+    if: ${{ !cancelled() }}
     steps:
+      - name: Verify upstream jobs succeeded
+        shell: pwsh
+        run: |
+          if ("${{ needs.governance-guard.result }}" -ne "success" -or "${{ needs.quality-and-tests.result }}" -ne "success" -or "${{ needs.integration-protocols.result }}" -ne "success") {
+            Write-Error "One or more upstream jobs did not succeed (guard=${{ needs.governance-guard.result }}, quality=${{ needs.quality-and-tests.result }}, integration=${{ needs.integration-protocols.result }})."
+            exit 1
+          }
+
       - name: Configure git line endings
         run: git config --global core.autocrlf false
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Setup .NET 9
-        uses: actions/setup-dotnet@v4
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: '10.0.x'
+
+      - name: Restore solution (locked mode)
+        run: dotnet restore OmniXterm.sln --locked-mode
 
       - name: Build release packages
         shell: pwsh
@@ -112,29 +413,79 @@ jobs:
         shell: pwsh
         run: Expand-Archive -Path "./artifacts/OmniXterm-Portable-win-x64.zip" -DestinationPath "./e2e-run" -Force
 
-      - name: Run packaged portable E2E smoke test
+      - name: Run packaged portable E2E smoke test and assert TRX baseline
         shell: pwsh
         env:
           OMNIXTERM_EXE: ${{ github.workspace }}\e2e-run\OmniXterm.exe
-        run: dotnet test tests/OmniXterm.E2eTests --configuration Release --verbosity minimal --blame-hang-timeout 60s
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $trxDir = Join-Path $PWD "TestResults/ci-e2e"
+          if (Test-Path -LiteralPath $trxDir) { Remove-Item -LiteralPath $trxDir -Recurse -Force }
+          dotnet test tests/OmniXterm.E2eTests --configuration Release --no-restore --verbosity minimal --blame-hang-timeout 60s --results-directory $trxDir --logger "trx;LogFileName=e2e-tests.trx"
+          [xml]$trx = Get-Content -Raw -LiteralPath (Join-Path $trxDir "e2e-tests.trx")
+          $c = $trx.TestRun.ResultSummary.Counters
+          $executed = [int]$c.executed; $passed = [int]$c.passed; $failed = [int]$c.failed; $notExecuted = [int]$c.notExecuted
+          $baseline = 4
+          Write-Host "E2eTests TRX: executed=$executed passed=$passed failed=$failed notExecuted=$notExecuted baseline=$baseline"
+          if ($notExecuted -ne 0 -or $failed -ne 0 -or $passed -ne $executed -or $executed -lt $baseline) {
+            throw "E2eTests TRX gate failed."
+          }
 
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: omnixterm-win-x64-artifacts
           path: artifacts/*
           if-no-files-found: error
 
+  ci-gate:
+    name: CI Gate
+    runs-on: ubuntu-latest
+    needs: [governance-guard, quality-and-tests, integration-protocols, package-and-e2e]
+    if: always()
+    steps:
+      - name: Verify all required CI jobs succeeded
+        shell: pwsh
+        run: |
+          $results = @{
+            'Pipeline & Governance Guard' = '${{ needs.governance-guard.result }}'
+            'Quality, Build & Unit Tests (Windows)' = '${{ needs.quality-and-tests.result }}'
+            'Docker Protocol Integration Tests (Linux)' = '${{ needs.integration-protocols.result }}'
+            'Package & Portable E2E Smoke (Windows)' = '${{ needs.package-and-e2e.result }}'
+          }
+          $failed = @()
+          foreach ($entry in $results.GetEnumerator()) {
+            Write-Host "$($entry.Key): $($entry.Value)"
+            if ($entry.Value -ne 'success') {
+              $failed += "$($entry.Key)=$($entry.Value)"
+            }
+          }
+          if ($failed.Count -gt 0) {
+            Write-Error "CI Gate failed: $($failed -join ', ')"
+            exit 1
+          }
+          Write-Host "CI Gate passed: all required jobs succeeded."
+
   release-publish:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
-    needs: [package-and-e2e]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ci-gate]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     permissions:
       contents: write
     steps:
+      - name: Verify CI Gate succeeded
+        shell: pwsh
+        run: |
+          if ("${{ needs.ci-gate.result }}" -ne "success") {
+            Write-Error "Upstream job ci-gate did not succeed (${{ needs.ci-gate.result }})."
+            exit 1
+          }
+
       - name: Download release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: omnixterm-win-x64-artifacts
           path: artifacts

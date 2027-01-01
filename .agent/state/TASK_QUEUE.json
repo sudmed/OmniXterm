@@ -1,7 +1,7 @@
 {
   "project": "OmniXterm",
   "target_os": "Windows 10 (build 19041+) / Windows 11 x64",
-  "target_framework": "net9.0-windows10.0.19041.0",
+  "target_framework": "net10.0-windows10.0.19041.0",
   "current_milestone": "M2",
   "max_retries_per_task": 3,
   "tasks": [
@@ -205,44 +205,116 @@
       "retries": 3
     },
     {
-      "id": "M2-04",
+      "id": "M2-R1",
       "milestone": "M2",
-      "title": "Implement OpenSSH ~/.ssh/config live parser and importers (.mxtsessions, PuTTY, RDP, Ansible, CSV)",
-      "spec_files": ["docs/spec/FR-01.md"],
-      "context_files": ["src/OmniXterm.Contracts/Sessions/", "src/OmniXterm.Core/Import/"],
+      "title": "Replace Vault/KDBX4 primitives with BouncyCastle 2.7.0, differential vectors & KDBX4 DoS caps",
+      "spec_files": ["docs/adr/ADR-008.md", "docs/spec/FR-12.md"],
+      "context_files": ["src/OmniXterm.Core/Security/", "tests/OmniXterm.UnitTests/Security/"],
       "acceptance_criteria": [
-        "Parses ~/.ssh/config including Include globs, Match, ProxyJump and updates via FileSystemWatcher",
-        "Imports real MobaXterm .mxtsessions preserving folder tree, host, port and username",
-        "Imports PuTTY registry export, .rdp files, Ansible INI/YAML inventories and CSV/JSON"
+        "Verify byte-for-byte differential test vectors between legacy hand-rolled Argon2id/Blake2b/ChaCha20/Salsa20 and BouncyCastle.Cryptography 2.7.0 BEFORE deleting legacy primitives",
+        "All Vault and KDBX v4 crypto operations use BouncyCastle.Cryptography 2.7.0 with zero hand-rolled crypto primitives remaining",
+        "KDBX v4 reader enforces Argon2 pre-flight work/memory caps (MemoryKiB <= 524288, Iterations <= 64, Parallelism <= 16), AES-KDF wall-clock time budget (<= 10s) with cooperative CancellationToken, and 64 MiB GZip/XML caps with DTD prohibited"
       ],
       "status": "pending",
       "retries": 0
     },
     {
-      "id": "M2-05",
+      "id": "M2-R2",
       "milestone": "M2",
-      "title": "Build Session Tree UI, Session Editor, Vault Unlock modal and Secret-Redacting Session Logger",
-      "spec_files": ["docs/spec/FR-01.md", "docs/spec/FR-02.md"],
+      "title": "Replace custom YAML sessions serializer with YamlDotNet 18.1.2 (no anchors/aliases, 32 MiB cap)",
+      "spec_files": ["docs/adr/ADR-008.md", "docs/adr/ADR-005.md", "docs/spec/FR-01.md"],
+      "context_files": ["src/OmniXterm.Core/Sessions/", "tests/OmniXterm.UnitTests/Sessions/"],
+      "acceptance_criteria": [
+        "YamlSessionRepository uses pinned YamlDotNet 18.1.2 for reading and writing sessions.yaml without legacy custom YAML reader/writer code",
+        "Disables YAML anchors and aliases (rejecting Billion Laughs payloads) and enforces a strict 32 MiB input size cap",
+        "Preserves non-secret serialization guard and meets 10,000-session load < 200 ms and fuzzy search < 30 ms benchmarks"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M2-R3",
+      "milestone": "M2",
+      "title": "Move Win32 security out of Core, add System32 DllImport paths, vault .bak1..3 & encrypted *.oxsb scrollback (STOP CHECKPOINT)",
+      "spec_files": ["docs/adr/ADR-008.md", "docs/adr/ADR-003.md", "docs/spec/FR-02.md", "docs/spec/FR-12.md"],
+      "context_files": ["src/OmniXterm.Core/Security/", "src/OmniXterm.Protocols.Local/", "src/OmniXterm.Terminal.Core/", "tests/OmniXterm.UnitTests/"],
+      "acceptance_criteria": [
+        "Moves the 4 Win32 security classes (WindowsCredentialStore/Provider, WindowsDataProtector, WindowsHelloUnlockProvider, WindowsSystemLockMonitor + SafeCredentialHandle) from OmniXterm.Core/Security to OmniXterm.Protocols.Local/Security",
+        "Annotates all DllImport declarations across src/ with [DefaultDllImportSearchPaths(DllImportSearchPath.System32)] and adds CorePInvokeBoundaryTests.cs enforcing zero P/Invokes in OmniXterm.Core",
+        "Implements vault.oxv.bak1..3 backup rotation on save and purges all vault.oxv.bak* files on RotateMasterPasswordAsync",
+        "Upgrades disk scrollback (*.oxsb) to Brotli (CompressionLevel.Fastest) + ephemeral RAM-only AES-256-GCM block encryption with current-user-only NTFS ACL and startup orphan cleanup",
+        "MANDATORY ORCHESTRATOR STOP CHECKPOINT immediately after M2-R3 merge"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M2-04",
+      "milestone": "M2",
+      "title": "Implement OpenSSH ~/.ssh/config live parser and safe-by-default importers (.mxtsessions, PuTTY, RDP, Ansible, CSV)",
+      "spec_files": ["docs/spec/FR-01.md", "docs/spec/FR-04.md", "docs/spec/FR-11.md"],
+      "context_files": ["src/OmniXterm.Contracts/Sessions/", "src/OmniXterm.Core/Import/", "tests/fixtures/import/"],
+      "acceptance_criteria": [
+        "Parses ~/.ssh/config including Include globs, Match (Match exec NEVER executed), ProxyJump, and ProxyCommand (consent tracked via SHA-256 in gitignored local-trust.json) with debounced FileSystemWatcher",
+        "Imports MXT Sessions (*.mxtsessions), PuTTY .reg (UTF-16LE BOM Version 5.00, strict UTF-8, and CP1251 REGEDIT4 with byte-level %XX Cyrillic decoding via CodePagesEncodingProvider), .rdp, Ansible INI/YAML, and CSV/JSON",
+        "Strips plaintext passwords and startup autocommands by default into ImportResult.Warnings, verified against all clean-room fixtures in tests/fixtures/import/"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M2-05a",
+      "milestone": "M2",
+      "title": "Build shared AppCompositionRoot, Session Tree UI, Session Editor & Vault Unlock modal",
+      "spec_files": ["docs/spec/FR-01.md", "docs/spec/FR-12.md", "docs/adr/ADR-006.md"],
       "context_files": ["src/OmniXterm.Contracts/Sessions/", "src/OmniXterm.Contracts/Security/", "src/OmniXterm.Core/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Sidebar tree supports folders, tags, color badges, favorites, recent list and instant fuzzy filter",
-        "Automatic session logging (Plain/ANSI/HTML) with templated filenames and SecretRedactingEnricher",
-        "Headless UI tests verify CRUD on folders/sessions and Vault lock/unlock flow"
+        "Introduces shared AppCompositionRoot used identically by App.axaml.cs and OmniXterm.UiTests to construct MainWindow",
+        "Sidebar Session Tree supports nested folders, tags, color badges, favorites, recent list, instant fuzzy filter, Session Editor, and Vault Lock/Unlock modal using Avalonia compiled bindings",
+        "Headless UI tests in OmniXterm.UiTests verify folder/session CRUD and Vault lock/unlock flows via AppCompositionRoot"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M2-05b",
+      "milestone": "M2",
+      "title": "Implement Secret-Redacting Session Logger, TerminalControl AutomationPeer & VT/OSC v2 invariants (M2 STOP CHECKPOINT)",
+      "spec_files": ["docs/spec/FR-02.md", "docs/spec/FR-12.md"],
+      "context_files": ["src/OmniXterm.Contracts/Sessions/", "src/OmniXterm.Terminal.Core/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Automatic session logging (Plain/ANSI/HTML) supports templated filenames and SecretRedactingEnricher with zero canary leaks",
+        "TerminalControl exposes a custom Avalonia AutomationPeer for UIA accessibility and E2E inspection",
+        "Implements DEC ?2026 synchronized output, sanitized OSC 0/2 titles, OSC 8 scheme allowlist (https/http/mailto only), and OSC 133/633 markers with copy last 1..N command outputs",
+        "MANDATORY ORCHESTRATOR STOP CHECKPOINT at end of Milestone M2"
       ],
       "status": "pending",
       "retries": 0
     },
 
     {
+      "id": "M3-00",
+      "milestone": "M3",
+      "title": "Milestone M3 Contracts Gate & pure net10.0 OmniXterm.Protocols.Ssh scaffold",
+      "spec_files": ["docs/spec/FR-03.md", "docs/spec/FR-04.md", "docs/spec/FR-07.md", "docs/spec/FR-13.md", "docs/adr/ADR-002.md"],
+      "context_files": ["src/OmniXterm.Contracts/", "OmniXterm.sln"],
+      "acceptance_criteria": [
+        "Locks zero-dependency M3 contracts in OmniXterm.Contracts (ISshTransport, ISftpClient, ITransferQueue, ISshKeyService, ISshAgent, ITunnelManager, IHostHealthMonitor)",
+        "Creates pure net10.0 OmniXterm.Protocols.Ssh referencing pinned SSH.NET 2026.0.1 with NetArchTest and SolutionPolicyTests green"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
       "id": "M3-01",
       "milestone": "M3",
-      "title": "Implement SSH transport engine (SSH.NET + adapter interface), known_hosts, ProxyJump & proxies",
-      "spec_files": ["docs/spec/FR-04.md", "docs/adr/ADR-002.md"],
-      "context_files": ["src/OmniXterm.Contracts/Protocols/ISshTransport.cs"],
+      "title": "Implement ref-counted multiplexed SSH transport (SSH.NET 2026.0.1), known_hosts, ProxyJump & zero-replay reconnect",
+      "spec_files": ["docs/spec/FR-04.md", "docs/adr/ADR-002.md", "docs/adr/ADR-008.md"],
+      "context_files": ["src/OmniXterm.Contracts/Protocols/", "src/OmniXterm.Protocols.Ssh/"],
       "acceptance_criteria": [
-        "Supports modern crypto by default; legacy ciphers require explicit AllowLegacyCrypto flag per session",
-        "Strict known_hosts TOFU with SHA-256 fingerprint verification and MITM host-key change block",
-        "Supports multi-hop ProxyJump, SOCKS4/5, HTTP CONNECT, KeepAlive and auto-reconnect preserving scrollback"
+        "Ref-counted multiplexed SSH transport shares shell, sftp, exec, direct-tcpip (ProxyJump), x11, and auth-agent channels over SSH.NET 2026.0.1",
+        "Modern crypto by default (legacy ciphers require explicit AllowLegacyCrypto); strict known_hosts TOFU/MITM hard block; password -> single echo-off keyboard-interactive fallback",
+        "Network proxy (SOCKS4/5, HTTP CONNECT) routes to first ProxyJump hop with remote DNS; ProxyCommand requires local-trust.json SHA-256 consent; Match exec never executed; zero-replay reconnect halts Macro/MultiExec"
       ],
       "status": "pending",
       "retries": 0
@@ -250,13 +322,13 @@
     {
       "id": "M3-02",
       "milestone": "M3",
-      "title": "Implement SSH KeyGen/Converter and Agent Bridge (Win10 OpenSSH Agent, Pageant, Built-in Agent)",
+      "title": "Implement SSH KeyGen/Converter and Windows 10 Agent Bridge (OpenSSH Agent, Pageant, Built-in Agent)",
       "spec_files": ["docs/spec/FR-04.md", "docs/spec/FR-11.md"],
-      "context_files": ["src/OmniXterm.Protocols.Ssh/"],
+      "context_files": ["src/OmniXterm.Protocols.Ssh/", "src/OmniXterm.Protocols.Local/"],
       "acceptance_criteria": [
-        "Generates Ed25519, ECDSA and RSA-4096 keys; converts OpenSSH <-> PEM <-> PKCS#8 <-> PPK v2/v3",
-        "Connects to Win10 \\\\.\\pipe\\openssh-ssh-agent and Pageant WM_COPYDATA, plus built-in agent with forwarding confirmation",
-        "Integration test authenticates to Docker OpenSSH using a freshly generated Ed25519 key"
+        "Generates Ed25519, ECDSA, and RSA-2048/4096 keys; converts OpenSSH <-> PEM <-> PKCS#8 <-> PPK v2/v3 with exact ssh-keygen SHA-256 fingerprints",
+        "Connects to Windows 10 \\\\.\\pipe\\openssh-ssh-agent and Pageant WM_COPYDATA, plus built-in Vault-backed agent with forwarding confirmation",
+        "Docker integration test authenticates to OpenSSH using a freshly generated Ed25519 key"
       ],
       "status": "pending",
       "retries": 0
@@ -264,13 +336,13 @@
     {
       "id": "M3-03",
       "milestone": "M3",
-      "title": "Implement async SFTP/SCP engine with Transfer Queue, resume and conflict policies",
+      "title": "Implement async SFTP/SCP engine (ShellQuote), Transfer Queue & Client-Relay remote transfer",
       "spec_files": ["docs/spec/FR-03.md"],
-      "context_files": ["src/OmniXterm.Contracts/Protocols/ISftpClient.cs", "src/OmniXterm.Protocols.Ssh/"],
+      "context_files": ["src/OmniXterm.Contracts/Protocols/", "src/OmniXterm.Protocols.Ssh/"],
       "acceptance_criteria": [
-        "Supports ls (permissions/owner/symlinks), mkdir, rename, chmod/chown, delete, recursive upload/download and remote search",
-        "Transfer Queue supports progress, speed, ETA, pause, cancel, resume and Overwrite/Skip/Rename/Newer policies",
-        "256 MB transfer against Docker SFTP runs asynchronously without blocking terminal input"
+        "Supports ls (permissions/owner/symlinks), mkdir, rename, chmod/chown, delete, recursive upload/download, remote search, and SCP with RemotePathTransformation.ShellQuote",
+        "Remote-to-remote transfer defaults to in-memory Client-Relay; opt-in Direct Host-to-Host requires explicit security warning",
+        "Transfer Queue supports progress, speed, ETA, pause, cancel, resume, and Overwrite/Skip/Rename/OverwriteIfNewer policies; 256 MB transfer against Docker SFTP runs without blocking terminal input"
       ],
       "status": "pending",
       "retries": 0
@@ -278,13 +350,13 @@
     {
       "id": "M3-04",
       "milestone": "M3",
-      "title": "Build SFTP Sidebar UI, Follow Terminal Folder, Drag-and-Drop and external editor auto-sync",
+      "title": "Build SFTP Sidebar UI, Follow Terminal Folder, 2-Panel Commander, Drag-and-Drop & external editor sync",
       "spec_files": ["docs/spec/FR-03.md"],
       "context_files": ["src/OmniXterm.Protocols.Ssh/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Auto-opens on SSH connect (configurable) and follows cwd via OSC 7 or non-intrusive prompt hook",
+        "Auto-opens on SSH connect (configurable) and follows cwd via OSC 7 or non-intrusive fallback",
         "Supports Drag-and-Drop (Windows Explorer <-> remote and remote <-> remote) and 2-panel MC-style view",
-        "Edits remote files in built-in editor or external editor (VS Code/Notepad++) with FileSystemWatcher atomic upload and .bak option"
+        "Edits remote files in built-in or external editor with current-user NTFS ACL temp dir, FileSystemWatcher atomic upload, .bak option, and clean dispose"
       ],
       "status": "pending",
       "retries": 0
@@ -292,12 +364,27 @@
     {
       "id": "M3-05",
       "milestone": "M3",
-      "title": "M3 Integration Gate & Refactoring Audit (Docker OpenSSH/SFTP full matrix)",
-      "spec_files": ["docs/spec/FR-03.md", "docs/spec/FR-04.md"],
+      "title": "Implement opt-in agentless Host Health Bar, Overview & Fleet Summary via SSH exec (FR-13)",
+      "spec_files": ["docs/spec/FR-13.md", "docs/spec/FR-04.md"],
+      "context_files": ["src/OmniXterm.Contracts/Protocols/", "src/OmniXterm.Protocols.Ssh/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Strictly opt-in read-only POSIX probe over multiplexed SSH exec channel with <= 2s timeout, <= 64 KiB output cap, and graceful Unsupported state on non-Linux appliances",
+        "Host Health Bar, Host Overview flyout, and Fleet Summary aggregate table update cleanly with zero telemetry and respect DisableHostHealthProbes policy",
+        "Verified by parser unit tests, Docker OpenSSH exec integration test, and headless UI tests"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M3-06",
+      "milestone": "M3",
+      "title": "M3 Integration Gate & Refactoring Audit (Docker OpenSSH/SFTP/Health full matrix) (M3 STOP CHECKPOINT)",
+      "spec_files": ["docs/spec/FR-03.md", "docs/spec/FR-04.md", "docs/spec/FR-13.md"],
       "context_files": ["tests/OmniXterm.IntegrationTests/", "src/OmniXterm.Protocols.Ssh/"],
       "acceptance_criteria": [
-        "All Docker integration tests pass: password, Ed25519, keyboard-interactive, 2-hop ProxyJump, MITM block, SFTP resume",
-        "Code coverage >= 85% for Core, Terminal.Core and Protocols.Ssh; dotnet format passes with 0 diffs"
+        "All Docker integration tests pass: password, Ed25519, keyboard-interactive fallback, 2-hop ProxyJump, MITM block, SFTP resume, SCP ShellQuote, and FR-13 health probe",
+        "Code coverage >= 85% for Core, Terminal.Core, and Protocols.Ssh; dotnet format and size audit pass with 0 violations",
+        "MANDATORY ORCHESTRATOR STOP CHECKPOINT at end of Milestone M3"
       ],
       "status": "pending",
       "retries": 0
@@ -306,14 +393,13 @@
     {
       "id": "M4-01",
       "milestone": "M4",
-      "title": "Implement Multi-Execution engine & UI (groups, Staging Bar, prod banner & dangerous command guard)",
-      "spec_files": ["docs/spec/FR-08.md"],
+      "title": "Implement Multi-Execution engine & UI (groups, Staging Bar, prod banner & cursor-line dangerous command guard)",
+      "spec_files": ["docs/spec/FR-08.md", "docs/spec/FR-04.md"],
       "context_files": ["src/OmniXterm.Core/MultiExec/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Supports Live Keystroke Mirroring and Command Staging Bar (Ctrl+Enter) across selected panes/tags",
-        "Displays red border warning when any targeted session has tag prod/critical",
-        "Prompts confirmation on dangerous patterns (rm -rf, mkfs, dd if=, reboot, shutdown, DROP)",
-        "Headless UI test proves input reaches 4 checked panes and skips 1 unchecked pane"
+        "Supports Live Keystroke Mirroring and Command Staging Bar (Ctrl+Enter) across selected panes/tags with red border warning when any targeted session has tag prod/critical",
+        "IDangerousCommandGuard inspects both Staging Bar commands and the active cursor line in IScreenBuffer on Enter before dispatch",
+        "Zero-replay safety halts broadcast on disconnected panes; headless UI test proves input reaches 4 checked panes and skips 1 unchecked pane"
       ],
       "status": "pending",
       "retries": 0
@@ -321,12 +407,12 @@
     {
       "id": "M4-02",
       "milestone": "M4",
-      "title": "Implement YAML Macro Engine (expect/send/send_secret/prompt_var) and live Macro Recorder",
-      "spec_files": ["docs/spec/FR-09.md"],
+      "title": "Implement YAML Macro Engine (YamlDotNet 18.1.2, expect/send/send_secret/prompt_var) & live Macro Recorder",
+      "spec_files": ["docs/spec/FR-09.md", "docs/spec/FR-04.md"],
       "context_files": ["src/OmniXterm.Core/Macros/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Supports send, send_line, send_key, wait_ms, expect (regex + timeout + on_timeout), send_secret (Vault ref) and prompt_var",
-        "Records terminal input into clean readable YAML and binds macros to OnConnect, hotkeys and quick bar",
+        "Uses YamlDotNet 18.1.2 (anchors/aliases disabled) for send, send_line, send_key, wait_ms, expect (regex + timeout + on_timeout), send_secret (Vault ref), and prompt_var",
+        "Halts immediately on SSH disconnect (zero-replay); records terminal input into clean readable YAML and binds macros to OnConnect, hotkeys, and quick bar",
         "Integration test logs into Docker Telnet/SSH using expect/send_secret without hardcoded sleep"
       ],
       "status": "pending",
@@ -336,11 +422,11 @@
       "id": "M4-03",
       "milestone": "M4",
       "title": "Implement SSH Tunnel Manager (-L/-R/-D), profiles, backoff auto-reconnect and live metrics UI",
-      "spec_files": ["docs/spec/FR-07.md"],
+      "spec_files": ["docs/spec/FR-07.md", "docs/spec/FR-04.md"],
       "context_files": ["src/OmniXterm.Protocols.Ssh/Tunnels/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Supports Local (-L), Remote (-R) and Dynamic SOCKS5 (-D) tunnels, tunnel groups and auto-start",
-        "Tracks status, active connections, bytes in/out, latency and auto-reconnects with exponential backoff",
+        "Supports Local (-L), Remote (-R), and Dynamic SOCKS5 (-D) tunnels over multiplexed SSH transports, tunnel groups, tunnels.yaml persistence, and auto-start",
+        "Tracks status, active connections, bytes in/out, latency, and auto-reconnects with exponential backoff",
         "Integration test forwards local port through Docker SSH to nginx (HTTP 200) and auto-recovers < 10s after SSH restart"
       ],
       "status": "pending",
@@ -349,12 +435,13 @@
     {
       "id": "M4-04",
       "milestone": "M4",
-      "title": "M4 Integration Gate & Refactoring Audit",
-      "spec_files": ["docs/spec/FR-07.md", "docs/spec/FR-08.md", "docs/spec/FR-09.md"],
-      "context_files": ["tests/OmniXterm.IntegrationTests/", "tests/OmniXterm.UiTests/"],
+      "title": "M4 v0.5 Daily-Driver Release Gate, M5/M6 Feature-Flag Registry & Refactoring Audit (M4 STOP CHECKPOINT)",
+      "spec_files": ["docs/spec/FR-07.md", "docs/spec/FR-08.md", "docs/spec/FR-09.md", "docs/spec/NFR.md"],
+      "context_files": ["src/OmniXterm.Core/", "src/OmniXterm.UI/", "tests/"],
       "acceptance_criteria": [
-        "All M4 unit, headless UI and Docker integration tests pass cleanly",
-        "No method > 50 lines or file > 350 lines in M4 modules; anti-stub gate passes"
+        "Adds centralized M5/M6 feature-flag registry cleanly gating upcoming M5/M6 surfaces for the v0.5 Daily-Driver milestone",
+        "All M1..M4 unit, headless UI, Docker integration, and portable E2E tests pass cleanly with zero anti-stub or size-limit violations",
+        "MANDATORY ORCHESTRATOR STOP CHECKPOINT at end of Milestone M4 (v0.5 Daily-Driver)"
       ],
       "status": "pending",
       "retries": 0
@@ -363,13 +450,13 @@
     {
       "id": "M5-01",
       "milestone": "M5",
-      "title": "Implement native Windows 10 RDP host (mstscax.dll via NativeControlHost HWND)",
-      "spec_files": ["docs/spec/FR-05.md", "docs/adr/ADR-004.md"],
+      "title": "Implement native Windows 10 RDP host (mstscax.dll) & Avalonia 12 / Skia 3 security review gate",
+      "spec_files": ["docs/spec/FR-05.md", "docs/adr/ADR-004.md", "docs/adr/ADR-008.md"],
       "context_files": ["src/OmniXterm.Protocols.Remote/Rdp/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Embeds mstscax.dll AxMsRdpClient9NotSafeForScripting inside Avalonia NativeControlHost",
-        "Supports NLA/CredSSP, RD Gateway, Smart Sizing + Dynamic Display Update on tab resize, clipboard/drives/audio",
-        "Top-level Window popups prevent HWND airspace clipping on Command Palette and menus"
+        "Embeds mstscax.dll IMsRdpClient9NotSafeForScripting inside Avalonia NativeControlHost with EnableNla=true and all redirections (clipboard/drives/audio/printers/smartcards) defaulting to false",
+        "Draws prod/critical red warning border in Avalonia chrome around the child HWND (avoiding airspace clipping), renders popups as top-level Windows, and prompts explicit consent before executing imported alternate shell",
+        "Completes mandatory Avalonia 12 / Skia 3 security and upgrade review gate before M5-02 VNC and records the go/no-go decision in .agent/state/DECISIONS.md"
       ],
       "status": "pending",
       "retries": 0
@@ -381,8 +468,8 @@
       "spec_files": ["docs/spec/FR-05.md"],
       "context_files": ["src/OmniXterm.Protocols.Remote/Vnc/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Supports RFB 3.3-3.8, VNCAuth/VeNCrypt TLS, Tight/ZRLE/Hextile/Raw encodings, scaling, clipboard and Ctrl+Alt+Del",
-        "Integration test connects to Docker tigervnc, completes handshake and receives valid framebuffer update"
+        "Supports RFB 3.3-3.8, VNCAuth/VeNCrypt TLS, Tight/ZRLE/Hextile/Raw encodings, scaling, clipboard, and Ctrl+Alt+Del",
+        "Integration test connects to Docker tigervnc, completes handshake, and receives valid framebuffer update"
       ],
       "status": "pending",
       "retries": 0
@@ -395,8 +482,8 @@
       "context_files": ["src/OmniXterm.Protocols.Local/Serial/"],
       "acceptance_criteria": [
         "Auto-discovers COM ports with friendly Win10 device names via WMI/SetupAPI",
-        "Supports baud rates up to 4,000,000, parity/stop/flow control, Break signal, HEX view and XMODEM/YMODEM/ZMODEM",
-        "Unit/loopback stream tests verify framing, HEX formatting and XMODEM block checksums"
+        "Supports baud rates up to 4,000,000, parity/stop/flow control, Break signal, HEX view, and XMODEM/YMODEM/ZMODEM",
+        "Unit/loopback stream tests verify framing, HEX formatting, and XMODEM block checksums"
       ],
       "status": "pending",
       "retries": 0
@@ -408,28 +495,54 @@
       "spec_files": ["docs/spec/FR-06.md", "docs/adr/ADR-004.md"],
       "context_files": ["src/OmniXterm.Protocols.Remote/X11/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Verifies X11 sidecar binary SHA-256 before launch; supports Multiwindow, Windowed and Fullscreen modes",
-        "Generates per-session MIT-MAGIC-COOKIE-1, auto-sets DISPLAY in SSH sessions and blocks unauthorized external clients",
-        "Status bar shows X11 state, active clients and 1-click restart"
+        "Verifies X11 sidecar binary SHA-256 before launch; supports Multiwindow, Windowed, and Fullscreen modes under Win32 Job Object lifecycle",
+        "Generates per-session 128-bit MIT-MAGIC-COOKIE-1, auto-sets DISPLAY in SSH sessions, and blocks unauthorized external clients",
+        "Status bar shows X11 state, active clients, and 1-click restart"
       ],
       "status": "pending",
       "retries": 0
     },
     {
-      "id": "M5-05",
+      "id": "M5-05a",
       "milestone": "M5",
-      "title": "Implement Telnet, FTP/FTPS, opt-in Rsh, Docker/K8s Exec and optional portable BusyBox-w32",
+      "title": "Implement Telnet (RFC 854 IAC) and FTP/FTPS client sharing SFTP browser & Transfer Queue",
+      "spec_files": ["docs/spec/FR-05.md", "docs/spec/FR-03.md"],
+      "context_files": ["src/OmniXterm.Protocols.Remote/"],
+      "acceptance_criteria": [
+        "Telnet (RFC 854 IAC negotiation, NAWS, TTYPE) passes Docker integration test against telnetd",
+        "FTP and explicit/implicit FTPS implement shared IRemoteFileClient and pass Docker integration upload/download tests against vsftpd"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M5-05b",
+      "milestone": "M5",
+      "title": "Implement opt-in Rsh, Docker/K8s Exec, optional BusyBox-w32 & M5 Gate Audit (M5 STOP CHECKPOINT)",
       "spec_files": ["docs/spec/FR-01.md", "docs/spec/FR-05.md"],
       "context_files": ["src/OmniXterm.Protocols.Remote/", "src/OmniXterm.Protocols.Local/"],
       "acceptance_criteria": [
-        "Telnet (IAC negotiation) and FTP/FTPS pass Docker integration tests against telnetd and vsftpd",
-        "Docker exec and kubectl exec sessions auto-discover containers/pods via CLI wrapper",
-        "Rsh is disabled by default unless explicitly opted-in with plaintext warning; BusyBox-w32 launches cleanly via ConPTY"
+        "Docker exec and kubectl exec sessions auto-discover containers/pods via CLI wrapper and launch through ConPTY",
+        "Rsh is disabled by default unless explicitly opted-in with plaintext warning; optional BusyBox-w32 verifies SHA-256 before ConPTY launch",
+        "All M5 unit, UI, and Docker integration tests pass cleanly; MANDATORY ORCHESTRATOR STOP CHECKPOINT at end of Milestone M5"
       ],
       "status": "pending",
       "retries": 0
     },
 
+    {
+      "id": "M6-00",
+      "milestone": "M6",
+      "title": "M6 Architecture Spike & Contracts Gate (virtual one-time SFTP credentials without Windows accounts)",
+      "spec_files": ["docs/spec/FR-10.md", "docs/spec/FR-11.md", "docs/adr/ADR-008.md"],
+      "context_files": ["src/OmniXterm.Contracts/", ".agent/state/DECISIONS.md"],
+      "acceptance_criteria": [
+        "Locks M6 contracts in OmniXterm.Contracts (INetworkServer, INetworkScanner, ITlsInspector, ITextDiffService, ITextTransformService)",
+        "Validates Apache-2.0 clean-room built-in SFTP server design using strictly virtual one-time credentials with zero Windows account/SAM exposure and records decision in .agent/state/DECISIONS.md"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
     {
       "id": "M6-01",
       "milestone": "M6",
@@ -437,8 +550,8 @@
       "spec_files": ["docs/spec/FR-10.md"],
       "context_files": ["src/OmniXterm.Servers/"],
       "acceptance_criteria": [
-        "All daemons default to 127.0.0.1 bind, Read-Only flag, optional TTL auto-stop and live connection log",
-        "HTTP/HTTPS and TFTP servers pass automated file transfer SHA-256 and clean socket-release tests"
+        "All daemons default to 127.0.0.1 bind, Read-Only flag, optional TTL auto-stop, path-traversal protection, and live connection audit log",
+        "HTTP/HTTPS and TFTP servers pass automated file transfer SHA-256, traversal block, and clean socket-release tests"
       ],
       "status": "pending",
       "retries": 0
@@ -446,12 +559,13 @@
     {
       "id": "M6-02",
       "milestone": "M6",
-      "title": "Implement Built-in SFTP, FTP, TCP/UDP Echo/Sink, Iperf benchmark and local Cron servers",
+      "title": "Implement Built-in SFTP (virtual one-time creds), FTP/FTPS, TCP/UDP Echo/Sink, Iperf & local Cron servers",
       "spec_files": ["docs/spec/FR-10.md"],
       "context_files": ["src/OmniXterm.Servers/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Each server starts on ephemeral/selected port, enforces interface/RO/TTL policy and releases ports on stop",
-        "Automated loopback tests verify SFTP, FTP, Echo, Iperf throughput report and Cron trigger execution"
+        "Built-in SFTP server authenticates via virtual one-time credentials with zero Windows account exposure per M6-00",
+        "Each server starts on ephemeral/selected port, enforces interface/RO/TTL policy, and releases ports cleanly on stop",
+        "Automated loopback tests verify SFTP, FTP, Echo, Iperf throughput report, and Cron trigger execution"
       ],
       "status": "pending",
       "retries": 0
@@ -463,8 +577,8 @@
       "spec_files": ["docs/spec/FR-11.md"],
       "context_files": ["src/OmniXterm.Tools/"],
       "acceptance_criteria": [
-        "Async TCP/UDP scanner handles CIDR ranges, banner grabbing, PTR/DNS resolve and CSV/JSON export",
-        "TLS Inspector extracts full certificate chain, SANs, cipher suite, expiry and validation errors",
+        "Async TCP/UDP scanner handles CIDR ranges, banner grabbing, PTR/DNS resolve, and CSV/JSON export",
+        "TLS Inspector extracts full certificate chain, SANs, cipher suite, expiry, PEM export, and validation errors",
         "Integration tests verify scanner against Docker ports and TLS Inspector against self-signed test cert"
       ],
       "status": "pending",
@@ -473,13 +587,26 @@
     {
       "id": "M6-04",
       "milestone": "M6",
-      "title": "Implement Text Diff, Hex Viewer, Formatters, Command Palette (Ctrl+Shift+P) & Theme Importer",
-      "spec_files": ["docs/spec/FR-11.md", "docs/spec/FR-12.md"],
+      "title": "Implement Text Diff, virtualized 4 GB+ Hex Viewer, Formatters & optional tshark wrapper",
+      "spec_files": ["docs/spec/FR-11.md"],
       "context_files": ["src/OmniXterm.Tools/", "src/OmniXterm.UI/"],
       "acceptance_criteria": [
-        "Includes local/remote Text Diff, Hex Viewer and JSON/YAML/Base64/Hash tools",
-        "Command Palette (Ctrl+Shift+P) searches all actions, sessions, macros and tools",
-        "Imports Windows Terminal JSON and iTerm2 color schemes cleanly into Fluent Dark/Light themes"
+        "Includes local/remote Myers Text Diff & Merge, paged RandomAccess Hex Viewer for 4 GB+ files, and JSON/YAML/Base64/Hash/JWT tools",
+        "Optional tshark wrapper detects Wireshark/Npcap gracefully without errors when absent"
+      ],
+      "status": "pending",
+      "retries": 0
+    },
+    {
+      "id": "M6-05",
+      "milestone": "M6",
+      "title": "Implement Command Palette (Ctrl+Shift+P), Theme Importer & M6 Gate Audit (M6 STOP CHECKPOINT)",
+      "spec_files": ["docs/spec/FR-12.md", "docs/spec/FR-11.md"],
+      "context_files": ["src/OmniXterm.Tools/", "src/OmniXterm.UI/"],
+      "acceptance_criteria": [
+        "Command Palette (Ctrl+Shift+P) renders as top-level Avalonia Window (avoiding RDP HWND airspace) and searches all actions, sessions, macros, and tools",
+        "Imports Windows Terminal JSON and iTerm2 .itermcolors schemes cleanly into Fluent Dark/Light themes",
+        "All M6 unit, UI, and integration tests pass cleanly; MANDATORY ORCHESTRATOR STOP CHECKPOINT at end of Milestone M6"
       ],
       "status": "pending",
       "retries": 0
@@ -488,12 +615,12 @@
     {
       "id": "M7-01",
       "milestone": "M7",
-      "title": "Build OmniXterm.Customizer.exe CLI for enterprise presets and feature policies",
-      "spec_files": ["docs/spec/FR-12.md"],
+      "title": "Build OmniXterm.Customizer.exe CLI for enterprise presets and runtime feature policies",
+      "spec_files": ["docs/spec/FR-12.md", "docs/spec/FR-13.md"],
       "context_files": ["src/OmniXterm.Customizer/", "src/OmniXterm.Core/"],
       "acceptance_criteria": [
-        "Generates customized portable bundle with read-only preset sessions, custom branding and policy.json",
-        "Enforces policies at runtime: disable built-in servers, disable password storage, block Telnet/Rsh"
+        "Generates customized portable bundle with read-only preset sessions, custom branding, and policy.json",
+        "Enforces runtime policies: DisableBuiltInServers, DisablePasswordStorage, DisableLegacyProtocols, DisableExternalCliSecretProvider, ForceSessionLoggingDirectory, DisableHostHealthProbes"
       ],
       "status": "pending",
       "retries": 0
@@ -501,13 +628,13 @@
     {
       "id": "M7-02",
       "milestone": "M7",
-      "title": "NFR Hardening: RAM/Handle leak stress tests, startup profiling & zero-telemetry security audit",
-      "spec_files": ["docs/spec/NFR.md", "docs/adr/ADR-007.md"],
-      "context_files": ["tests/", "src/"],
+      "title": "NFR Hardening, CA5392=error Flip, Handle Leak Stress Tests & Zero-Telemetry Security Audit",
+      "spec_files": ["docs/spec/NFR.md", "docs/adr/ADR-007.md", "docs/adr/ADR-008.md"],
+      "context_files": ["tests/", "src/", "scripts/measure-nfr-baseline.ps1", ".editorconfig"],
       "acceptance_criteria": [
-        "Cold start UI ready < 1.2s; idle RAM < 75 MB; 10 SSH tabs < 180 MB",
-        "100x open/close cycle stress test (ConPTY + SSH) shows 0 Win32 handle growth",
-        "SecurityCodeScan reports 0 high/critical issues; network audit confirms 0 background telemetry requests"
+        "scripts/measure-nfr-baseline.ps1 and stress tests confirm cold start < 1.2s, idle RAM < 75 MB, 10 SSH tabs < 180 MB, and 0 Win32 handle growth across 100x open/close cycles",
+        "Flips dotnet_diagnostic.CA5392.severity = error in .editorconfig (with GOVERNANCE_EPOCH bump) and passes full build with AnalysisModeSecurity=All and 0 warnings",
+        "Zero-telemetry network audit and canary secret-leak audit pass with 0 violations"
       ],
       "status": "pending",
       "retries": 0
@@ -515,13 +642,13 @@
     {
       "id": "M7-03",
       "milestone": "M7",
-      "title": "Release Packaging (Portable ZIP + InnoSetup EXE + SHA256), Final E2E & GitHub Release v1.0.0",
+      "title": "Release Packaging (Portable ZIP + InnoSetup EXE + SHA256), Final E2E & GitHub Release v1.0.0 (M7 STOP CHECKPOINT)",
       "spec_files": ["docs/spec/CI-CD.md"],
       "context_files": ["scripts/build-release.ps1", ".github/workflows/ci-release.yml"],
       "acceptance_criteria": [
-        "scripts/build-release.ps1 builds self-contained win-x64 Portable ZIP, InnoSetup installer (MinVersion=10.0.19041) and SHA256SUMS.txt",
-        "Final FlaUI E2E test passes against unpacked Portable OmniXterm.exe (ConPTY command execution + marker file check)",
-        "GitHub Actions ci-release.yml completes green on tag v1.0.0 and publishes release artifacts"
+        "scripts/build-release.ps1 builds self-contained win-x64 Portable ZIP, InnoSetup installer (MinVersion=10.0.19041) with -p:RestoreLockedMode=true, and SHA256SUMS.txt",
+        "Final FlaUI E2E test passes against unpacked Portable OmniXterm.exe (ConPTY command execution + marker file check + 0 crash dumps)",
+        "GitHub Actions ci-release.yml completes green across all 5 required checks on tag v1.0.0 and publishes release artifacts; MANDATORY ORCHESTRATOR STOP CHECKPOINT"
       ],
       "status": "pending",
       "retries": 0

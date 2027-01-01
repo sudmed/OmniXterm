@@ -1,0 +1,317 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using OmniXterm.Contracts.Security;
+
+namespace OmniXterm.UI.ViewModels.Security;
+
+public sealed partial class VaultModalViewModel : ObservableObject, IDisposable
+{
+    private readonly IVaultService _vaultService;
+    private readonly IDataProtector? _dataProtector;
+    private bool _disposed;
+
+    [ObservableProperty]
+    private bool _vaultExists;
+
+    [ObservableProperty]
+    private bool _isUnlocked;
+
+    [ObservableProperty]
+    private bool _isQuickUnlockEnabled;
+
+    [ObservableProperty]
+    private bool _requireWindowsHello;
+
+    [ObservableProperty]
+    private string _masterPassword = string.Empty;
+
+    [ObservableProperty]
+    private string _confirmMasterPassword = string.Empty;
+
+    [ObservableProperty]
+    private string _currentPasswordForRotate = string.Empty;
+
+    [ObservableProperty]
+    private string _newPasswordForRotate = string.Empty;
+
+    [ObservableProperty]
+    private string _confirmNewPasswordForRotate = string.Empty;
+
+    [ObservableProperty]
+    private string _secretId = string.Empty;
+
+    [ObservableProperty]
+    private string _secretName = string.Empty;
+
+    [ObservableProperty]
+    private SecretKind _secretKind = SecretKind.Password;
+
+    [ObservableProperty]
+    private string _secretUsername = string.Empty;
+
+    [ObservableProperty]
+    private string _secretValue = string.Empty;
+
+    [ObservableProperty]
+    private VaultSecretItemViewModel? _selectedSecret;
+
+    [ObservableProperty]
+    private string _keePassDatabasePath = string.Empty;
+
+    [ObservableProperty]
+    private string _keePassKeyFilePath = string.Empty;
+
+    [ObservableProperty]
+    private string _keePassMasterPassword = string.Empty;
+
+    [ObservableProperty]
+    private string _statusMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _errorMessage = string.Empty;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    public VaultModalViewModel(IVaultService vaultService, IDataProtector? dataProtector = null)
+    {
+        ArgumentNullException.ThrowIfNull(vaultService);
+        _vaultService = vaultService;
+        _dataProtector = dataProtector;
+        _vaultService.LockStateChanged += OnVaultLockStateChanged;
+        SyncVaultFlags();
+    }
+
+    public ObservableCollection<VaultSecretItemViewModel> Secrets { get; } = [];
+
+    public IReadOnlyList<SecretKind> AvailableSecretKinds { get; } = Enum.GetValues<SecretKind>();
+
+    public bool IsCreateMode => !VaultExists;
+
+    public bool IsLockedMode => VaultExists && !IsUnlocked;
+
+    public bool IsQuickUnlockSupported => _dataProtector?.IsSupported ?? false;
+
+    public bool CanTryQuickUnlock => IsLockedMode && IsQuickUnlockEnabled && IsQuickUnlockSupported;
+
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public async Task InitializeAsync(CancellationToken ct = default)
+    {
+        SyncVaultFlags();
+        if (IsUnlocked)
+        {
+            await RefreshSecretsAsync(ct).ConfigureAwait(true);
+        }
+    }
+
+    public async Task<bool> CreateVaultAsync(CancellationToken ct = default)
+    {
+        ClearMessages();
+        if (string.IsNullOrEmpty(MasterPassword))
+        {
+            ErrorMessage = "Master password is required.";
+            return false;
+        }
+
+        if (!string.Equals(MasterPassword, ConfirmMasterPassword, StringComparison.Ordinal))
+        {
+            ErrorMessage = "Master password confirmation does not match.";
+            return false;
+        }
+
+        char[] passwordChars = MasterPassword.ToCharArray();
+        MasterPassword = string.Empty;
+        ConfirmMasterPassword = string.Empty;
+        IsBusy = true;
+        try
+        {
+            await _vaultService.CreateAsync(passwordChars, ct).ConfigureAwait(true);
+            SyncVaultFlags();
+            await RefreshSecretsAsync(ct).ConfigureAwait(true);
+            StatusMessage = "Encrypted vault created and unlocked.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to create vault: {ex.Message}";
+            return false;
+        }
+        finally
+        {
+            Array.Clear(passwordChars);
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> UnlockVaultAsync(CancellationToken ct = default)
+    {
+        ClearMessages();
+        if (string.IsNullOrEmpty(MasterPassword))
+        {
+            ErrorMessage = "Enter your master password to unlock the vault.";
+            return false;
+        }
+
+        char[] passwordChars = MasterPassword.ToCharArray();
+        MasterPassword = string.Empty;
+        IsBusy = true;
+        try
+        {
+            bool unlocked = await _vaultService.UnlockAsync(passwordChars, ct).ConfigureAwait(true);
+            SyncVaultFlags();
+            if (!unlocked)
+            {
+                ErrorMessage = "Invalid master password.";
+                return false;
+            }
+
+            await RefreshSecretsAsync(ct).ConfigureAwait(true);
+            StatusMessage = "Vault unlocked.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to unlock vault: {ex.Message}";
+            return false;
+        }
+        finally
+        {
+            Array.Clear(passwordChars);
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> TryQuickUnlockAsync(CancellationToken ct = default)
+    {
+        ClearMessages();
+        IsBusy = true;
+        try
+        {
+            bool unlocked = await _vaultService.TryQuickUnlockAsync(ct).ConfigureAwait(true);
+            SyncVaultFlags();
+            if (!unlocked)
+            {
+                ErrorMessage = "Quick unlock was not verified or is unavailable.";
+                return false;
+            }
+
+            await RefreshSecretsAsync(ct).ConfigureAwait(true);
+            StatusMessage = "Vault unlocked via Windows quick unlock.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Quick unlock failed: {ex.Message}";
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public void LockVault()
+    {
+        ClearMessages();
+        ClearSensitiveInputs();
+        _vaultService.Lock();
+        ApplyLockedUiState();
+    }
+
+    public async Task<bool> SetQuickUnlockAsync(bool enable, CancellationToken ct = default)
+    {
+        ClearMessages();
+        IsBusy = true;
+        try
+        {
+            if (enable)
+            {
+                await _vaultService.EnableQuickUnlockAsync(RequireWindowsHello, ct).ConfigureAwait(true);
+                StatusMessage = "Windows DPAPI quick unlock enabled.";
+            }
+            else
+            {
+                await _vaultService.DisableQuickUnlockAsync(ct).ConfigureAwait(true);
+                StatusMessage = "Quick unlock disabled.";
+            }
+
+            SyncVaultFlags();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to update quick unlock: {ex.Message}";
+            SyncVaultFlags();
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> RotateMasterPasswordAsync(CancellationToken ct = default)
+    {
+        ClearMessages();
+        if (string.IsNullOrEmpty(CurrentPasswordForRotate) || string.IsNullOrEmpty(NewPasswordForRotate))
+        {
+            ErrorMessage = "Current and new master passwords are required.";
+            return false;
+        }
+
+        if (!string.Equals(NewPasswordForRotate, ConfirmNewPasswordForRotate, StringComparison.Ordinal))
+        {
+            ErrorMessage = "New master password confirmation does not match.";
+            return false;
+        }
+
+        char[] currentChars = CurrentPasswordForRotate.ToCharArray();
+        char[] newChars = NewPasswordForRotate.ToCharArray();
+        CurrentPasswordForRotate = string.Empty;
+        NewPasswordForRotate = string.Empty;
+        ConfirmNewPasswordForRotate = string.Empty;
+        IsBusy = true;
+        try
+        {
+            await _vaultService.RotateMasterPasswordAsync(currentChars, newChars, ct).ConfigureAwait(true);
+            SyncVaultFlags();
+            await RefreshSecretsAsync(ct).ConfigureAwait(true);
+            StatusMessage = "Master password rotated and prior vault backups purged.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Master password rotation failed: {ex.Message}";
+            return false;
+        }
+        finally
+        {
+            Array.Clear(currentChars);
+            Array.Clear(newChars);
+            IsBusy = false;
+        }
+    }
+
+    partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
+
+    partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
+
+    private void ClearMessages()
+    {
+        ErrorMessage = string.Empty;
+        StatusMessage = string.Empty;
+    }
+
+    private void SyncVaultFlags()
+    {
+        VaultExists = _vaultService.Exists;
+        IsUnlocked = _vaultService.IsUnlocked;
+        IsQuickUnlockEnabled = _vaultService.IsQuickUnlockEnabled;
+        OnPropertyChanged(nameof(IsCreateMode));
+        OnPropertyChanged(nameof(IsLockedMode));
+        OnPropertyChanged(nameof(CanTryQuickUnlock));
+    }
+}

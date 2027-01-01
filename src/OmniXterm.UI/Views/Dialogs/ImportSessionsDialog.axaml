@@ -1,0 +1,121 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Sessions"
+        x:Class="OmniXterm.UI.Views.Dialogs.ImportSessionsDialog"
+        x:DataType="vm:ImportSessionsViewModel"
+        Title="Import Sessions"
+        Width="600"
+        Height="520"
+        MinWidth="480"
+        MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        Background="#1E1E1E"
+        Foreground="#E6E6E6">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="16" RowSpacing="10">
+    <!-- Format & File Picker -->
+    <StackPanel Grid.Row="0" Spacing="8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Import Format" FontSize="12" Foreground="#CCCCCC" />
+        <ComboBox x:Name="ImportFormatComboBox"
+                  AutomationProperties.AutomationId="ImportFormatComboBox"
+                  ItemsSource="{Binding AvailableFormats}"
+                  SelectedItem="{Binding SelectedFormat}"
+                  HorizontalAlignment="Stretch" />
+      </StackPanel>
+
+      <StackPanel Spacing="4">
+        <TextBlock Text="Source File" FontSize="12" Foreground="#CCCCCC" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <TextBox x:Name="ImportFilePathTextBox"
+                   Grid.Column="0"
+                   AutomationProperties.AutomationId="ImportFilePathTextBox"
+                   Text="{Binding FilePath}"
+                   Watermark="Select .mxtsessions, .reg, .rdp, Ansible, CSV, JSON, or OpenSSH config" />
+          <Button Grid.Column="1" Content="Browse..." Padding="10,5" Click="OnBrowseFileClick" />
+          <Button x:Name="PreviewImportButton"
+                  Grid.Column="2"
+                  AutomationProperties.AutomationId="PreviewImportButton"
+                  Content="Analyze"
+                  IsEnabled="{Binding !IsBusy}"
+                  Background="#0E639C"
+                  Foreground="#FFFFFF"
+                  Padding="12,5"
+                  Click="OnPreviewClick" />
+        </Grid>
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Error Banner -->
+    <Border Grid.Row="1"
+            IsVisible="{Binding HasError}"
+            Background="#4B1818"
+            BorderBrush="#E53935"
+            BorderThickness="1"
+            CornerRadius="4"
+            Padding="8">
+      <TextBlock x:Name="ImportErrorText"
+                 AutomationProperties.AutomationId="ImportErrorText"
+                 Text="{Binding ErrorMessage}"
+                 FontSize="11"
+                 Foreground="#FFCDD2"
+                 TextWrapping="Wrap" />
+    </Border>
+
+    <!-- Summary -->
+    <Border Grid.Row="2"
+            Background="#252526"
+            BorderBrush="#3F3F46"
+            BorderThickness="1"
+            CornerRadius="4"
+            Padding="10">
+      <TextBlock x:Name="ImportSummaryText"
+                 AutomationProperties.AutomationId="ImportSummaryText"
+                 Text="{Binding SummaryText}"
+                 FontSize="12"
+                 Foreground="#D4D4D4"
+                 TextWrapping="Wrap" />
+    </Border>
+
+    <!-- Security / Sanitization Warnings -->
+    <Grid Grid.Row="3" RowDefinitions="Auto,*">
+      <TextBlock Grid.Row="0"
+                 Text="Import &amp; Sanitization Warnings (stripped passwords, autocommands, skipped items)"
+                 FontSize="11"
+                 FontWeight="SemiBold"
+                 Foreground="#E5C07B"
+                 Margin="0,0,0,6" />
+      <ListBox x:Name="ImportWarningsListBox"
+               Grid.Row="1"
+               AutomationProperties.AutomationId="ImportWarningsListBox"
+               ItemsSource="{Binding Warnings}"
+               Background="#252526"
+               BorderBrush="#3F3F46"
+               BorderThickness="1">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ImportWarningItemViewModel">
+            <TextBlock Text="{Binding DisplayLine}"
+                       FontSize="11"
+                       Foreground="#FFE082"
+                       TextWrapping="Wrap" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+
+    <!-- Dialog Buttons -->
+    <StackPanel Grid.Row="4"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button Content="Cancel" Padding="14,6" Click="OnCancelClick" />
+      <Button x:Name="ConfirmImportButton"
+              AutomationProperties.AutomationId="ConfirmImportButton"
+              Content="Save to Session Tree"
+              IsEnabled="{Binding HasPreviewResult}"
+              Background="#0E639C"
+              Foreground="#FFFFFF"
+              Padding="16,6"
+              Click="OnConfirmImportClick" />
+    </StackPanel>
+  </Grid>
+</Window>

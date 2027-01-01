@@ -187,6 +187,35 @@ public sealed class KeePassKdbx4SecretProvider : IKeePassSecretProvider
         }
     }
 
+    public Task<IReadOnlyList<SecretMetadata>> ListEntriesAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        ThrowIfDisposed();
+
+        lock (_gate)
+        {
+            if (!_isUnlocked)
+            {
+                throw new InvalidOperationException("KeePass database is locked.");
+            }
+
+            var list = new List<SecretMetadata>(_entries.Count);
+            foreach (var entry in _entries)
+            {
+                string id = string.IsNullOrEmpty(entry.UuidHex) ? entry.FullPath : entry.UuidHex;
+                string name = string.IsNullOrWhiteSpace(entry.FullPath) ? entry.Title : entry.FullPath;
+                list.Add(new SecretMetadata(
+                    id,
+                    string.IsNullOrWhiteSpace(name) ? id : name,
+                    SecretKind.Password,
+                    entry.Username,
+                    DateTimeOffset.UtcNow));
+            }
+
+            return Task.FromResult<IReadOnlyList<SecretMetadata>>(list);
+        }
+    }
+
     public void Lock()
     {
         lock (_gate)

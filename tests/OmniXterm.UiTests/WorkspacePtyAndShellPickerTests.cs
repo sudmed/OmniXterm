@@ -206,17 +206,12 @@ public sealed class WorkspacePtyAndShellPickerTests
         WorkspaceWindowCoordinator coordinator,
         StubLocalShellDetector detector,
         SpyPtySessionFactory factory) =>
-        new(
-            isPortableMode: false,
+        WorkspaceUiTestHelpers.CreateTestWindow(
             coordinator: coordinator,
-            initialTab: null,
-            terminalHostFactory: null,
             shellDetector: detector,
-            ptySessionFactory: factory)
-        {
-            AutoStartLocalShell = true,
-            DataContext = new MainWindowViewModel(),
-        };
+            ptySessionFactory: factory,
+            terminalHostFactory: null,
+            autoStartLocalShell: true);
 
     private static void AssertRunningOutput(
         FakePtySession session,

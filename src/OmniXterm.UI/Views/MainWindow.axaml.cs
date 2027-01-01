@@ -3,28 +3,34 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Threading;
 using OmniXterm.Contracts.Protocols;
 using OmniXterm.Contracts.Terminal;
 using OmniXterm.Core;
+using OmniXterm.UI.Composition;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.Controls.Terminal;
 using OmniXterm.UI.Platform;
 using OmniXterm.UI.ViewModels;
+using OmniXterm.UI.Views.SessionTree;
 
 namespace OmniXterm.UI.Views;
 
 public sealed partial class MainWindow : Window
 {
-    private const double DefaultSidebarWidth = 260.0;
+    private const double DefaultSidebarWidth = 280.0;
 
     private readonly CancellationTokenSource _lifetimeCts = new();
     private readonly WorkspaceWindowCoordinator _coordinator;
+    private readonly AppCompositionRoot? _compositionRoot;
     private readonly bool _hasInitialTab;
 
     private TerminalHostView _lastActiveTerminalHost;
     private Task? _shellStartTask;
+    private Task? _sessionsInitTask;
     private bool _hasCustomShellDetector;
     private bool _hasCustomPtyFactory;
+    private bool _isSidebarCollapsed;
     private bool _isShutdownInProgress;
     private bool _isShutdownComplete;
 
@@ -45,45 +51,84 @@ public sealed partial class MainWindow : Window
         Func<string, TerminalHostView>? terminalHostFactory = null,
         ILocalShellDetector? shellDetector = null,
         IPtySessionFactory? ptySessionFactory = null)
+        : this(
+            compositionRoot: null,
+            viewModel: null,
+            isPortableMode: isPortableMode,
+            coordinator: coordinator,
+            initialTab: initialTab,
+            terminalHostFactory: terminalHostFactory,
+            shellDetector: shellDetector,
+            ptySessionFactory: ptySessionFactory,
+            hasShellDetectorOverride: shellDetector is not null,
+            hasPtyFactoryOverride: ptySessionFactory is not null)
+    {
+    }
+
+    internal MainWindow(
+        AppCompositionRoot compositionRoot,
+        MainWindowViewModel viewModel,
+        WorkspaceWindowCoordinator coordinator,
+        WorkspaceTab? initialTab = null,
+        Func<string, TerminalHostView>? terminalHostFactory = null,
+        ILocalShellDetector? shellDetector = null,
+        IPtySessionFactory? ptySessionFactory = null,
+        bool hasShellDetectorOverride = false,
+        bool hasPtyFactoryOverride = false)
+        : this(
+            compositionRoot: compositionRoot,
+            viewModel: viewModel,
+            isPortableMode: compositionRoot.IsPortableMode,
+            coordinator: coordinator,
+            initialTab: initialTab,
+            terminalHostFactory: terminalHostFactory,
+            shellDetector: shellDetector,
+            ptySessionFactory: ptySessionFactory,
+            hasShellDetectorOverride: hasShellDetectorOverride,
+            hasPtyFactoryOverride: hasPtyFactoryOverride)
+    {
+    }
+
+    private MainWindow(
+        AppCompositionRoot? compositionRoot,
+        MainWindowViewModel? viewModel,
+        bool isPortableMode,
+        WorkspaceWindowCoordinator coordinator,
+        WorkspaceTab? initialTab,
+        Func<string, TerminalHostView>? terminalHostFactory,
+        ILocalShellDetector? shellDetector,
+        IPtySessionFactory? ptySessionFactory,
+        bool hasShellDetectorOverride,
+        bool hasPtyFactoryOverride)
     {
         ArgumentNullException.ThrowIfNull(coordinator);
 
+        _compositionRoot = compositionRoot;
         IsPortableMode = isPortableMode;
         _coordinator = coordinator;
         _hasInitialTab = initialTab is not null;
 
         InitializeComponent();
         AutomationProperties.SetAutomationId(this, "OmniXtermMainWindow");
-
-        WorkspaceHost.TerminalHostFactory = terminalHostFactory;
-        if (shellDetector is not null)
+        if (viewModel is not null)
         {
-            ShellDetector = shellDetector;
+            DataContext = viewModel;
         }
 
-        if (ptySessionFactory is not null)
-        {
-            PtySessionFactory = ptySessionFactory;
-        }
-
+        ConfigureWorkspaceDependencies(
+            terminalHostFactory,
+            shellDetector,
+            ptySessionFactory,
+            hasShellDetectorOverride,
+            hasPtyFactoryOverride);
         WireWorkspaceEvents();
+        WireSessionTreeEvents();
         InitializeSidebarShells();
-
-        if (initialTab is not null)
-        {
-            AutoStartLocalShell = false;
-            WorkspaceHost.AddExistingTab(initialTab, select: true);
-        }
-        else
-        {
-            WorkspaceHost.CreateNewTab("Terminal 1", select: true);
-        }
-
-        _lastActiveTerminalHost = WorkspaceHost.ActiveTerminalHost
-            ?? throw new InvalidOperationException("Initial workspace tab must provide an active terminal host.");
-
+        _lastActiveTerminalHost = InitializeInitialWorkspaceTab(initialTab);
         _coordinator.RegisterWindow(this);
     }
+
+    public AppCompositionRoot? CompositionRoot => _compositionRoot;
 
     public bool IsPortableMode { get; }
 
@@ -115,6 +160,8 @@ public sealed partial class MainWindow : Window
 
     public StackPanel LocalShellsPanel => LocalShellsListPanel;
 
+    public SessionTreeView SessionTreeView => SessionTreeControl;
+
     internal ILocalShellDetector? CustomShellDetector => _hasCustomShellDetector ? ShellDetector : null;
 
     internal IPtySessionFactory? CustomPtySessionFactory => _hasCustomPtyFactory ? PtySessionFactory : null;
@@ -126,6 +173,8 @@ public sealed partial class MainWindow : Window
     public bool IsFocusMode => WorkspaceHost.IsFocusMode;
 
     public bool IsSidebarVisible => SidebarChrome.IsVisible;
+
+    public bool IsSidebarCollapsed => _isSidebarCollapsed;
 
     public bool IsStatusBarVisible => StatusBarChrome.IsVisible;
 
@@ -166,6 +215,14 @@ public sealed partial class MainWindow : Window
         {
             _shellStartTask = InitializeWorkspaceSessionsAsync(shouldDetectShells, shouldAutoStart);
         }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_isShutdownInProgress && !_isShutdownComplete && !_lifetimeCts.IsCancellationRequested)
+            {
+                _sessionsInitTask = InitializeSessionTreeAsync();
+            }
+        });
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
@@ -187,7 +244,8 @@ public sealed partial class MainWindow : Window
         bool requiresAsyncCleanup =
             WorkspaceHost.HasAttachedSessions ||
             WorkspaceHost.HasPendingSessionStarts ||
-            (_shellStartTask is not null && !_shellStartTask.IsCompleted);
+            (_shellStartTask is not null && !_shellStartTask.IsCompleted) ||
+            (_sessionsInitTask is not null && !_sessionsInitTask.IsCompleted);
 
         if (requiresAsyncCleanup)
         {
@@ -199,81 +257,10 @@ public sealed partial class MainWindow : Window
 
         _isShutdownComplete = true;
         UnwireWorkspaceEvents();
+        UnwireSessionTreeEvents();
         WorkspaceHost.DisposeSyncResources();
+        DisposeViewModel();
         _lifetimeCts.Dispose();
-    }
-
-    private void WireWorkspaceEvents()
-    {
-        WorkspaceHost.ActiveTabChanged += OnActiveTabChanged;
-        WorkspaceHost.FocusModeChanged += OnFocusModeChanged;
-        WorkspaceHost.TabTearOffRequested += OnTabTearOffRequested;
-        WorkspaceHost.LastTabClosed += OnLastTabClosed;
-        WorkspaceHost.ActiveTabTitleChanged += OnActiveTabTitleChanged;
-        WorkspaceHost.DetectedShellsChanged += OnWorkspaceDetectedShellsChanged;
-        WorkspaceHost.SelectedDefaultShellChanged += OnWorkspaceSelectedDefaultShellChanged;
-    }
-
-    private void UnwireWorkspaceEvents()
-    {
-        WorkspaceHost.ActiveTabChanged -= OnActiveTabChanged;
-        WorkspaceHost.FocusModeChanged -= OnFocusModeChanged;
-        WorkspaceHost.TabTearOffRequested -= OnTabTearOffRequested;
-        WorkspaceHost.LastTabClosed -= OnLastTabClosed;
-        WorkspaceHost.ActiveTabTitleChanged -= OnActiveTabTitleChanged;
-        WorkspaceHost.DetectedShellsChanged -= OnWorkspaceDetectedShellsChanged;
-        WorkspaceHost.SelectedDefaultShellChanged -= OnWorkspaceSelectedDefaultShellChanged;
-    }
-
-    private void OnActiveTabChanged(WorkspaceTab? tab)
-    {
-        if (tab?.ActiveTerminalHost is { } host)
-        {
-            _lastActiveTerminalHost = host;
-        }
-    }
-
-    private void OnFocusModeChanged(bool isFocusMode)
-    {
-        SidebarChrome.IsVisible = !isFocusMode;
-        StatusBarChrome.IsVisible = !isFocusMode;
-        RootLayoutGrid.ColumnDefinitions[0].Width = isFocusMode
-            ? new GridLength(0, GridUnitType.Pixel)
-            : new GridLength(DefaultSidebarWidth, GridUnitType.Pixel);
-    }
-
-    private void OnTabTearOffRequested(WorkspaceTab tab, PixelPoint? screenPoint)
-    {
-        if (screenPoint.HasValue)
-        {
-            MainWindow? dockTarget = _coordinator.FindDockTarget(this, screenPoint.Value);
-            if (dockTarget is not null)
-            {
-                _coordinator.DockTabInto(this, tab.TabId, dockTarget);
-                return;
-            }
-        }
-
-        if (WorkspaceHost.Tabs.Count > 1)
-        {
-            _coordinator.TearOffTab(this, tab.TabId, screenPoint);
-        }
-    }
-
-    private void OnLastTabClosed()
-    {
-        if (!_isShutdownInProgress && !_isShutdownComplete)
-        {
-            Close();
-        }
-    }
-
-    private void OnActiveTabTitleChanged(string tabTitle)
-    {
-        if (DataContext is MainWindowViewModel vm)
-        {
-            vm.Title = AppMetadata.FormatWindowTitle(tabTitle);
-        }
     }
 
     private void ApplyNativeChrome()
@@ -310,6 +297,7 @@ public sealed partial class MainWindow : Window
     private async Task DisposeWorkspaceAndCloseAsync()
     {
         UnwireWorkspaceEvents();
+        UnwireSessionTreeEvents();
         try
         {
             if (_shellStartTask is not null)
@@ -318,6 +306,11 @@ public sealed partial class MainWindow : Window
             }
 
             await WorkspaceHost.DisposeAsync().ConfigureAwait(true);
+
+            if (_sessionsInitTask is not null)
+            {
+                await _sessionsInitTask.ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {
@@ -326,8 +319,17 @@ public sealed partial class MainWindow : Window
         finally
         {
             _isShutdownComplete = true;
+            DisposeViewModel();
             _lifetimeCts.Dispose();
             Close();
+        }
+    }
+
+    private void DisposeViewModel()
+    {
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.Dispose();
         }
     }
 }

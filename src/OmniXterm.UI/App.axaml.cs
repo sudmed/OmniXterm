@@ -4,14 +4,17 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using OmniXterm.Protocols.Local.Security;
 using OmniXterm.Terminal.Core.Scrollback;
+using OmniXterm.UI.Composition;
 using OmniXterm.UI.Platform;
-using OmniXterm.UI.ViewModels;
-using OmniXterm.UI.Views;
 
 namespace OmniXterm.UI;
 
 public sealed class App : Application
 {
+    private AppCompositionRoot? _compositionRoot;
+
+    public AppCompositionRoot? CompositionRoot => _compositionRoot;
+
     public PortableRuntimePaths RuntimePaths { get; private set; } = PortableRuntimePaths.Resolve();
 
     public override void Initialize()
@@ -22,16 +25,18 @@ public sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         RuntimePaths = PortableRuntimePaths.Resolve();
-        RuntimePaths.EnsureDataDirectoryCreated();
-        InitializeScrollbackSecurity(RuntimePaths);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            _compositionRoot = new AppCompositionRoot();
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
-            desktop.MainWindow = new MainWindow(RuntimePaths.IsPortableMode)
-            {
-                DataContext = new MainWindowViewModel(),
-            };
+            desktop.Exit += OnDesktopExit;
+            desktop.MainWindow = _compositionRoot.CreateMainWindow();
+        }
+        else
+        {
+            RuntimePaths.EnsureDataDirectoryCreated();
+            InitializeScrollbackSecurity(RuntimePaths);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -47,5 +52,11 @@ public sealed class App : Application
 
         ScrollbackSecurityDefaults.SetDefaultSpillDirectory(runtimePaths.ScrollbackDirectory);
         _ = ScrollbackOrphanCleaner.CleanupOrphanFiles(runtimePaths.ScrollbackDirectory);
+    }
+
+    private void OnDesktopExit(object? sender, ControlledApplicationLifetimeExitEventArgs e)
+    {
+        AppCompositionRoot? root = Interlocked.Exchange(ref _compositionRoot, null);
+        root?.Dispose();
     }
 }

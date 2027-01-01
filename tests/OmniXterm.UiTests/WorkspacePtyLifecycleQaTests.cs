@@ -131,17 +131,12 @@ public sealed class WorkspacePtyLifecycleQaTests
         WorkspaceWindowCoordinator? coordinator = null)
     {
         var detector = new StubLocalShellDetector(StubLocalShellDetector.CreateSampleShells());
-        var window = new MainWindow(
-            isPortableMode: false,
+        var window = WorkspaceUiTestHelpers.CreateTestWindow(
             coordinator: coordinator ?? new WorkspaceWindowCoordinator(),
-            initialTab: null,
-            terminalHostFactory: null,
             shellDetector: detector,
-            ptySessionFactory: factory)
-        {
-            AutoStartLocalShell = true,
-            DataContext = new MainWindowViewModel(),
-        };
+            ptySessionFactory: factory,
+            terminalHostFactory: null,
+            autoStartLocalShell: true);
         window.Show();
         await PumpAsync();
         return window;

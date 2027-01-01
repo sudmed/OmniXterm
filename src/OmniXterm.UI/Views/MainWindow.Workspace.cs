@@ -1,0 +1,119 @@
+using Avalonia;
+using OmniXterm.Contracts.Protocols;
+using OmniXterm.Contracts.Terminal;
+using OmniXterm.Core;
+using OmniXterm.UI.Controls.Layout;
+using OmniXterm.UI.Controls.Terminal;
+using OmniXterm.UI.ViewModels;
+
+namespace OmniXterm.UI.Views;
+
+public sealed partial class MainWindow
+{
+    private void ConfigureWorkspaceDependencies(
+        Func<string, TerminalHostView>? terminalHostFactory,
+        ILocalShellDetector? shellDetector,
+        IPtySessionFactory? ptySessionFactory,
+        bool hasShellDetectorOverride,
+        bool hasPtyFactoryOverride)
+    {
+        WorkspaceHost.TerminalHostFactory = terminalHostFactory;
+        if (shellDetector is not null)
+        {
+            WorkspaceHost.ShellDetector = shellDetector;
+            _hasCustomShellDetector = hasShellDetectorOverride;
+        }
+
+        if (ptySessionFactory is not null)
+        {
+            WorkspaceHost.PtySessionFactory = ptySessionFactory;
+            _hasCustomPtyFactory = hasPtyFactoryOverride;
+        }
+    }
+
+    private TerminalHostView InitializeInitialWorkspaceTab(WorkspaceTab? initialTab)
+    {
+        if (initialTab is not null)
+        {
+            AutoStartLocalShell = false;
+            WorkspaceHost.AddExistingTab(initialTab, select: true);
+        }
+        else
+        {
+            WorkspaceHost.CreateNewTab("Terminal 1", select: true);
+        }
+
+        return WorkspaceHost.ActiveTerminalHost
+            ?? throw new InvalidOperationException("Initial workspace tab must provide an active terminal host.");
+    }
+
+    private void WireWorkspaceEvents()
+    {
+        WorkspaceHost.ActiveTabChanged += OnActiveTabChanged;
+        WorkspaceHost.FocusModeChanged += OnFocusModeChanged;
+        WorkspaceHost.TabTearOffRequested += OnTabTearOffRequested;
+        WorkspaceHost.LastTabClosed += OnLastTabClosed;
+        WorkspaceHost.ActiveTabTitleChanged += OnActiveTabTitleChanged;
+        WorkspaceHost.DetectedShellsChanged += OnWorkspaceDetectedShellsChanged;
+        WorkspaceHost.SelectedDefaultShellChanged += OnWorkspaceSelectedDefaultShellChanged;
+    }
+
+    private void UnwireWorkspaceEvents()
+    {
+        WorkspaceHost.ActiveTabChanged -= OnActiveTabChanged;
+        WorkspaceHost.FocusModeChanged -= OnFocusModeChanged;
+        WorkspaceHost.TabTearOffRequested -= OnTabTearOffRequested;
+        WorkspaceHost.LastTabClosed -= OnLastTabClosed;
+        WorkspaceHost.ActiveTabTitleChanged -= OnActiveTabTitleChanged;
+        WorkspaceHost.DetectedShellsChanged -= OnWorkspaceDetectedShellsChanged;
+        WorkspaceHost.SelectedDefaultShellChanged -= OnWorkspaceSelectedDefaultShellChanged;
+    }
+
+    private void OnActiveTabChanged(WorkspaceTab? tab)
+    {
+        if (tab?.ActiveTerminalHost is { } host)
+        {
+            _lastActiveTerminalHost = host;
+        }
+    }
+
+    private void OnFocusModeChanged(bool isFocusMode)
+    {
+        StatusBarChrome.IsVisible = !isFocusMode;
+        UpdateSidebarLayout();
+    }
+
+    private void OnTabTearOffRequested(WorkspaceTab tab, PixelPoint? screenPoint)
+    {
+        if (screenPoint.HasValue)
+        {
+            MainWindow? dockTarget = _coordinator.FindDockTarget(this, screenPoint.Value);
+            if (dockTarget is not null)
+            {
+                _coordinator.DockTabInto(this, tab.TabId, dockTarget);
+                return;
+            }
+        }
+
+        if (WorkspaceHost.Tabs.Count > 1)
+        {
+            _coordinator.TearOffTab(this, tab.TabId, screenPoint);
+        }
+    }
+
+    private void OnLastTabClosed()
+    {
+        if (!_isShutdownInProgress && !_isShutdownComplete)
+        {
+            Close();
+        }
+    }
+
+    private void OnActiveTabTitleChanged(string tabTitle)
+    {
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.Title = AppMetadata.FormatWindowTitle(tabTitle);
+        }
+    }
+}

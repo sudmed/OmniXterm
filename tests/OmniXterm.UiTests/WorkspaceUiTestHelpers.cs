@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
+using OmniXterm.Contracts.Protocols;
+using OmniXterm.Contracts.Terminal;
+using OmniXterm.UI.Composition;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.Controls.Terminal;
-using OmniXterm.UI.ViewModels;
 using OmniXterm.UI.Views;
 using Xunit;
 
@@ -13,17 +16,83 @@ namespace OmniXterm.UiTests;
 
 internal static class WorkspaceUiTestHelpers
 {
-    public static MainWindow CreateTestWindow(WorkspaceWindowCoordinator coordinator)
+    public static AppCompositionRoot CreateIsolatedCompositionRoot(
+        out string tempRootDir,
+        WorkspaceWindowCoordinator? coordinator = null,
+        ILocalShellDetector? shellDetector = null,
+        IPtySessionFactory? ptySessionFactory = null,
+        Func<string, TerminalHostView>? terminalHostFactory = null,
+        bool autoStartLocalShell = false,
+        bool isPortable = true)
     {
-        return new MainWindow(
-            isPortableMode: false,
-            coordinator: coordinator,
-            initialTab: null,
-            terminalHostFactory: _ => new TerminalHostView())
+        tempRootDir = Path.Combine(Path.GetTempPath(), "OmniXterm.UiTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRootDir);
+        if (isPortable)
         {
-            AutoStartLocalShell = false,
-            DataContext = new MainWindowViewModel(),
+            File.WriteAllText(Path.Combine(tempRootDir, "portable.marker"), string.Empty);
+        }
+
+        string isolatedSshConfig = Path.Combine(tempRootDir, "empty-ssh-config");
+        var options = new AppCompositionOptions
+        {
+            BaseDirectory = tempRootDir,
+            RoamingAppDataDirectory = Path.Combine(tempRootDir, "roaming"),
+            LocalAppDataDirectory = Path.Combine(tempRootDir, "local"),
+            OpenSshConfigPath = isolatedSshConfig,
+            EnableSystemLockMonitor = false,
+            EnableOpenSshWatcher = false,
+            InitializeScrollbackSecurity = false,
+            AutoStartLocalShell = autoStartLocalShell,
+            VaultArgon2MemoryKiB = 8_192,
+            VaultArgon2Iterations = 1,
+            VaultArgon2Parallelism = 1,
+            WindowCoordinator = coordinator,
+            ShellDetector = shellDetector,
+            PtySessionFactory = ptySessionFactory,
+            TerminalHostFactory = terminalHostFactory,
         };
+
+        return new AppCompositionRoot(options);
+    }
+
+    public static MainWindow CreateTestWindow(
+        WorkspaceWindowCoordinator? coordinator = null,
+        ILocalShellDetector? shellDetector = null,
+        IPtySessionFactory? ptySessionFactory = null,
+        Func<string, TerminalHostView>? terminalHostFactory = null,
+        bool autoStartLocalShell = false)
+    {
+        AppCompositionRoot root = CreateIsolatedCompositionRoot(
+            out string tempRootDir,
+            coordinator: coordinator ?? new WorkspaceWindowCoordinator(),
+            shellDetector: shellDetector,
+            ptySessionFactory: ptySessionFactory,
+            terminalHostFactory: terminalHostFactory,
+            autoStartLocalShell: autoStartLocalShell,
+            isPortable: true);
+
+        MainWindow window = root.CreateMainWindow();
+        window.Closed += (_, _) =>
+        {
+            root.Dispose();
+            TryDeleteTempDirectory(tempRootDir);
+        };
+        return window;
+    }
+
+    public static void TryDeleteTempDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine($"Temp test directory cleanup deferred for '{path}': {ex.Message}");
+        }
     }
 
     public static void AssertActiveBorderColor(SplitPaneContainer container, string paneId, bool expectedActive)

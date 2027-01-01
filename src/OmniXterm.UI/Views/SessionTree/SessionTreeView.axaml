@@ -1,0 +1,267 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OmniXterm.UI.ViewModels.Sessions"
+             x:Class="OmniXterm.UI.Views.SessionTree.SessionTreeView"
+             x:DataType="vm:SessionTreeViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
+    <!-- Header Row -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
+      <TextBlock Grid.Column="0"
+                 Text="Sessions"
+                 FontSize="14"
+                 FontWeight="SemiBold"
+                 Foreground="#E6E6E6"
+                 VerticalAlignment="Center" />
+      <Button x:Name="VaultStatusButton"
+              Grid.Column="1"
+              AutomationProperties.AutomationId="VaultStatusButton"
+              Content="{Binding VaultStatusLabel}"
+              FontSize="10"
+              Padding="6,2"
+              Margin="4,0"
+              Background="#2D2D30"
+              Foreground="#D4D4D4"
+              Click="OnVaultButtonClick" />
+      <Button x:Name="CollapseSidebarButton"
+              Grid.Column="2"
+              AutomationProperties.AutomationId="CollapseSidebarButton"
+              Content="◀"
+              ToolTip.Tip="Collapse Sidebar (Ctrl+B)"
+              FontSize="10"
+              Padding="5,2"
+              Background="#2D2D30"
+              Foreground="#CCCCCC"
+              Click="OnCollapseSidebarClick" />
+    </Grid>
+
+    <!-- Quick-Connect Row -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+      <TextBox x:Name="QuickConnectTextBox"
+               Grid.Column="0"
+               AutomationProperties.AutomationId="QuickConnectTextBox"
+               Watermark="Quick connect (user@host:22 or local)"
+               Text="{Binding QuickConnectInput}"
+               FontSize="11"
+               MinHeight="26"
+               Padding="6,3"
+               KeyDown="OnQuickConnectKeyDown" />
+      <Button x:Name="QuickConnectButton"
+              Grid.Column="1"
+              AutomationProperties.AutomationId="QuickConnectButton"
+              Content="Go"
+              FontSize="11"
+              Padding="8,3"
+              Margin="4,0,0,0"
+              Background="#0E639C"
+              Foreground="#FFFFFF"
+              Click="OnQuickConnectClick" />
+    </Grid>
+
+    <!-- Instant Fuzzy Search Row -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+      <TextBox x:Name="SessionSearchTextBox"
+               Grid.Column="0"
+               AutomationProperties.AutomationId="SessionSearchTextBox"
+               Watermark="Filter sessions, hosts, tags..."
+               Text="{Binding SearchQuery}"
+               FontSize="11"
+               MinHeight="26"
+               Padding="6,3" />
+      <Button x:Name="ClearSearchButton"
+              Grid.Column="1"
+              AutomationProperties.AutomationId="ClearSearchButton"
+              Content="✕"
+              ToolTip.Tip="Clear filter"
+              FontSize="10"
+              Padding="6,3"
+              Margin="4,0,0,0"
+              Background="#2D2D30"
+              Foreground="#CCCCCC"
+              Click="OnClearSearchClick" />
+    </Grid>
+
+    <!-- View Filter Pills -->
+    <UniformGrid Grid.Row="3" Columns="3" Margin="0,0,0,6">
+      <Button x:Name="FilterAllButton"
+              AutomationProperties.AutomationId="FilterAllButton"
+              Content="All"
+              FontSize="11"
+              Padding="4,3"
+              Margin="0,0,2,0"
+              HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Center"
+              Click="OnFilterAllClick" />
+      <Button x:Name="FilterFavoritesButton"
+              AutomationProperties.AutomationId="FilterFavoritesButton"
+              Content="Favorites"
+              FontSize="11"
+              Padding="4,3"
+              Margin="1,0"
+              HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Center"
+              Click="OnFilterFavoritesClick" />
+      <Button x:Name="FilterRecentButton"
+              AutomationProperties.AutomationId="FilterRecentButton"
+              Content="Recent"
+              FontSize="11"
+              Padding="4,3"
+              Margin="2,0,0,0"
+              HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Center"
+              Click="OnFilterRecentClick" />
+    </UniformGrid>
+
+    <!-- Compact Action Toolbar -->
+    <WrapPanel Grid.Row="4" Orientation="Horizontal" Margin="0,0,0,6">
+      <Button x:Name="NewSessionButton"
+              AutomationProperties.AutomationId="NewSessionButton"
+              Content="+ Session"
+              FontSize="10"
+              Padding="6,3"
+              Margin="0,0,4,4"
+              Click="OnNewSessionClick" />
+      <Button x:Name="NewFolderButton"
+              AutomationProperties.AutomationId="NewFolderButton"
+              Content="+ Folder"
+              FontSize="10"
+              Padding="6,3"
+              Margin="0,0,4,4"
+              Click="OnNewFolderClick" />
+      <Button x:Name="EditNodeButton"
+              AutomationProperties.AutomationId="EditNodeButton"
+              Content="Edit"
+              FontSize="10"
+              Padding="6,3"
+              Margin="0,0,4,4"
+              Click="OnEditSelectedClick" />
+      <Button x:Name="DuplicateNodeButton"
+              AutomationProperties.AutomationId="DuplicateNodeButton"
+              Content="Dup"
+              ToolTip.Tip="Duplicate selected session"
+              FontSize="10"
+              Padding="6,3"
+              Margin="0,0,4,4"
+              Click="OnDuplicateSelectedClick" />
+      <Button x:Name="DeleteNodeButton"
+              AutomationProperties.AutomationId="DeleteNodeButton"
+              Content="Del"
+              ToolTip.Tip="Delete selected folder or session"
+              FontSize="10"
+              Padding="6,3"
+              Margin="0,0,4,4"
+              Click="OnDeleteSelectedClick" />
+      <Button x:Name="ImportSessionsButton"
+              AutomationProperties.AutomationId="ImportSessionsButton"
+              Content="Import"
+              FontSize="10"
+              Padding="6,3"
+              Margin="0,0,4,4"
+              Click="OnImportClick" />
+    </WrapPanel>
+
+    <!-- Virtualized Session Tree List -->
+    <Grid Grid.Row="5">
+      <ListBox x:Name="SessionTreeListBox"
+               AutomationProperties.AutomationId="SessionTreeListBox"
+               ItemsSource="{Binding VisibleNodes}"
+               SelectedItem="{Binding SelectedNode}"
+               Background="Transparent"
+               BorderThickness="0"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               DoubleTapped="OnTreeDoubleTapped"
+               KeyDown="OnTreeKeyDown">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SessionTreeNodeViewModel">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto"
+                  Margin="{Binding IndentMargin}">
+              <!-- Color Accent Bar -->
+              <Border Grid.Column="0"
+                      Width="3"
+                      CornerRadius="2"
+                      Margin="0,2,5,2"
+                      Background="{Binding AccentBrush}" />
+
+              <!-- Folder Expander or Protocol Badge -->
+              <Button Grid.Column="1"
+                      IsVisible="{Binding IsFolder}"
+                      Content="{Binding ExpanderGlyph}"
+                      FontSize="11"
+                      Padding="2,0"
+                      Margin="0,0,4,0"
+                      Background="Transparent"
+                      BorderThickness="0"
+                      Foreground="#CCCCCC"
+                      Tag="{Binding}"
+                      Click="OnFolderExpanderClick" />
+              <Border Grid.Column="1"
+                      IsVisible="{Binding IsSession}"
+                      Background="#2D2D30"
+                      CornerRadius="2"
+                      Padding="4,1"
+                      Margin="0,0,5,0"
+                      VerticalAlignment="Center">
+                <TextBlock Text="{Binding ProtocolBadge}"
+                           FontSize="9"
+                           FontWeight="SemiBold"
+                           Foreground="#9CDCFE" />
+              </Border>
+
+              <!-- Name + Subtitle -->
+              <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="{Binding DisplayName}"
+                           FontSize="12"
+                           Foreground="#E6E6E6"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Subtitle}"
+                           IsVisible="{Binding HasSubtitle}"
+                           FontSize="10"
+                           Foreground="#8E8E93"
+                           TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+
+              <!-- PROD / CRITICAL Environment Badge -->
+              <Border Grid.Column="3"
+                      IsVisible="{Binding HasEnvironmentBadge}"
+                      Background="{Binding EnvironmentBadgeBrush}"
+                      CornerRadius="2"
+                      Padding="4,1"
+                      Margin="4,0,2,0"
+                      VerticalAlignment="Center">
+                <TextBlock Text="{Binding EnvironmentBadgeText}"
+                           FontSize="9"
+                           FontWeight="Bold"
+                           Foreground="#FFFFFF" />
+              </Border>
+
+              <!-- Favorite Star Button -->
+              <Button Grid.Column="4"
+                      IsVisible="{Binding IsSession}"
+                      Content="{Binding FavoriteGlyph}"
+                      ToolTip.Tip="Toggle favorite"
+                      FontSize="11"
+                      Padding="3,0"
+                      Background="Transparent"
+                      BorderThickness="0"
+                      Foreground="#E5C07B"
+                      Tag="{Binding}"
+                      Click="OnToggleFavoriteClick" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <TextBlock Text="{Binding EmptyStateText}"
+                 IsVisible="{Binding IsEmpty}"
+                 FontSize="11"
+                 Foreground="#8E8E93"
+                 TextWrapping="Wrap"
+                 Margin="6,12"
+                 VerticalAlignment="Top" />
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,208 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Sessions"
+        x:Class="OmniXterm.UI.Views.Dialogs.SessionEditorWindow"
+        x:DataType="vm:SessionEditorViewModel"
+        Title="{Binding DialogTitle}"
+        Width="560"
+        Height="640"
+        MinWidth="460"
+        MinHeight="520"
+        WindowStartupLocation="CenterOwner"
+        Background="#1E1E1E"
+        Foreground="#E6E6E6">
+  <Grid RowDefinitions="*,Auto" Margin="16">
+    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="10">
+        <!-- Name & Protocol -->
+        <Grid ColumnDefinitions="*,170" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Session Name *" FontSize="12" Foreground="#CCCCCC" />
+            <TextBox x:Name="SessionNameTextBox"
+                     AutomationProperties.AutomationId="SessionNameTextBox"
+                     Text="{Binding Name}"
+                     Watermark="e.g. prod-web-01" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Protocol" FontSize="12" Foreground="#CCCCCC" />
+            <ComboBox x:Name="SessionProtocolComboBox"
+                      AutomationProperties.AutomationId="SessionProtocolComboBox"
+                      ItemsSource="{Binding AvailableProtocols}"
+                      SelectedItem="{Binding Protocol}"
+                      HorizontalAlignment="Stretch" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Host & Port -->
+        <Grid ColumnDefinitions="*,110" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Host / Target" FontSize="12" Foreground="#CCCCCC" />
+            <TextBox x:Name="SessionHostTextBox"
+                     AutomationProperties.AutomationId="SessionHostTextBox"
+                     Text="{Binding Host}"
+                     Watermark="e.g. 10.10.0.15 or pwsh" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Port" FontSize="12" Foreground="#CCCCCC" />
+            <TextBox x:Name="SessionPortTextBox"
+                     AutomationProperties.AutomationId="SessionPortTextBox"
+                     Text="{Binding PortText}" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Username & Folder -->
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Username (optional override)" FontSize="12" Foreground="#CCCCCC" />
+            <TextBox x:Name="SessionUsernameTextBox"
+                     AutomationProperties.AutomationId="SessionUsernameTextBox"
+                     Text="{Binding Username}"
+                     Watermark="Inherits from folder if empty" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Folder" FontSize="12" Foreground="#CCCCCC" />
+            <ComboBox x:Name="SessionFolderComboBox"
+                      AutomationProperties.AutomationId="SessionFolderComboBox"
+                      ItemsSource="{Binding AvailableFolders}"
+                      SelectedItem="{Binding SelectedFolder}"
+                      HorizontalAlignment="Stretch">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:FolderChoice">
+                  <TextBlock Text="{Binding DisplayPath}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+        </Grid>
+
+        <!-- Tags, Color & Favorite -->
+        <Grid ColumnDefinitions="*,130,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Tags (comma-separated)" FontSize="12" Foreground="#CCCCCC" />
+            <TextBox x:Name="SessionTagsTextBox"
+                     AutomationProperties.AutomationId="SessionTagsTextBox"
+                     Text="{Binding TagsText}"
+                     Watermark="prod, critical, nginx" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Color Hex" FontSize="12" Foreground="#CCCCCC" />
+            <TextBox x:Name="SessionColorTextBox"
+                     AutomationProperties.AutomationId="SessionColorTextBox"
+                     Text="{Binding ColorHex}"
+                     Watermark="#D32F2F" />
+          </StackPanel>
+          <CheckBox x:Name="SessionFavoriteCheckBox"
+                    Grid.Column="2"
+                    AutomationProperties.AutomationId="SessionFavoriteCheckBox"
+                    Content="Favorite"
+                    IsChecked="{Binding IsFavorite}"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,0,4" />
+        </Grid>
+
+        <!-- Credential Reference (Non-Secret Guarded) -->
+        <StackPanel Spacing="4">
+          <TextBlock Text="Credential Reference (vault:, wincred:, keepass:, cli: — never plaintext)"
+                     FontSize="12"
+                     Foreground="#CCCCCC" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="SessionCredentialRefTextBox"
+                     Grid.Column="0"
+                     AutomationProperties.AutomationId="SessionCredentialRefTextBox"
+                     Text="{Binding CredentialRef}"
+                     Watermark="vault:prod-ssh-key" />
+            <ComboBox Grid.Column="1"
+                      IsVisible="{Binding HasVaultRefs}"
+                      ItemsSource="{Binding AvailableVaultRefs}"
+                      SelectedItem="{Binding SelectedVaultRef}"
+                      PlaceholderText="Pick Vault Key"
+                      Width="170" />
+          </Grid>
+        </StackPanel>
+
+        <!-- Notes -->
+        <StackPanel Spacing="4">
+          <TextBlock Text="Notes" FontSize="12" Foreground="#CCCCCC" />
+          <TextBox x:Name="SessionNotesTextBox"
+                   AutomationProperties.AutomationId="SessionNotesTextBox"
+                   Text="{Binding Notes}"
+                   AcceptsReturn="True"
+                   TextWrapping="Wrap"
+                   Height="64" />
+        </StackPanel>
+
+        <!-- Inherited Defaults Preview -->
+        <Border Background="#252526"
+                BorderBrush="#3F3F46"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="10">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0"
+                         Text="Effective Inherited Defaults Preview"
+                         FontSize="11"
+                         FontWeight="SemiBold"
+                         Foreground="#9CDCFE" />
+              <Border Grid.Column="1"
+                      IsVisible="{Binding IsProductionGuardActive}"
+                      Background="#C62828"
+                      CornerRadius="2"
+                      Padding="6,1">
+                <TextBlock Text="PROD GUARD ACTIVE"
+                           FontSize="10"
+                           FontWeight="Bold"
+                           Foreground="#FFFFFF" />
+              </Border>
+            </Grid>
+            <TextBlock x:Name="EffectivePreviewText"
+                       AutomationProperties.AutomationId="EffectivePreviewText"
+                       Text="{Binding EffectiveSummary}"
+                       FontSize="11"
+                       Foreground="#D4D4D4"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding EffectiveTagsPreview, StringFormat='Effective Tags: {0}'}"
+                       FontSize="11"
+                       Foreground="#B5CEA8"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <!-- Validation Error -->
+        <Border IsVisible="{Binding HasValidationError}"
+                Background="#4B1818"
+                BorderBrush="#E53935"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="8">
+          <TextBlock x:Name="SessionValidationErrorText"
+                     AutomationProperties.AutomationId="SessionValidationErrorText"
+                     Text="{Binding ValidationError}"
+                     FontSize="11"
+                     Foreground="#FFCDD2"
+                     TextWrapping="Wrap" />
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Action Buttons -->
+    <StackPanel Grid.Row="1"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8"
+                Margin="0,12,0,0">
+      <Button x:Name="CancelSessionButton"
+              AutomationProperties.AutomationId="CancelSessionButton"
+              Content="Cancel"
+              Padding="14,6"
+              Click="OnCancelClick" />
+      <Button x:Name="SaveSessionButton"
+              AutomationProperties.AutomationId="SaveSessionButton"
+              Content="Save Session"
+              Padding="16,6"
+              Background="#0E639C"
+              Foreground="#FFFFFF"
+              Click="OnSaveClick" />
+    </StackPanel>
+  </Grid>
+</Window>

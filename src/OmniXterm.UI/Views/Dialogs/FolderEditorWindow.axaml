@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Sessions"
+        x:Class="OmniXterm.UI.Views.Dialogs.FolderEditorWindow"
+        x:DataType="vm:FolderEditorViewModel"
+        Title="{Binding DialogTitle}"
+        Width="440"
+        Height="380"
+        MinWidth="380"
+        MinHeight="340"
+        WindowStartupLocation="CenterOwner"
+        Background="#1E1E1E"
+        Foreground="#E6E6E6">
+  <Grid RowDefinitions="*,Auto" Margin="16">
+    <StackPanel Grid.Row="0" Spacing="10">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Folder Name *" FontSize="12" Foreground="#CCCCCC" />
+        <TextBox x:Name="FolderNameTextBox"
+                 AutomationProperties.AutomationId="FolderNameTextBox"
+                 Text="{Binding Name}"
+                 Watermark="e.g. Production" />
+      </StackPanel>
+
+      <StackPanel Spacing="4">
+        <TextBlock Text="Parent Folder" FontSize="12" Foreground="#CCCCCC" />
+        <ComboBox ItemsSource="{Binding AvailableParents}"
+                  SelectedItem="{Binding SelectedParent}"
+                  HorizontalAlignment="Stretch">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:FolderChoice">
+              <TextBlock Text="{Binding DisplayPath}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+        <StackPanel Grid.Column="0" Spacing="4">
+          <TextBlock Text="Color Hex" FontSize="12" Foreground="#CCCCCC" />
+          <TextBox Text="{Binding ColorHex}" Watermark="#D32F2F" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock Text="Inherited Username" FontSize="12" Foreground="#CCCCCC" />
+          <TextBox Text="{Binding DefaultUsername}" Watermark="ops" />
+        </StackPanel>
+      </Grid>
+
+      <StackPanel Spacing="4">
+        <TextBlock Text="Inherited Tags (comma-separated)" FontSize="12" Foreground="#CCCCCC" />
+        <TextBox Text="{Binding InheritedTagsText}" Watermark="prod, critical" />
+      </StackPanel>
+
+      <Border IsVisible="{Binding HasValidationError}"
+              Background="#4B1818"
+              BorderBrush="#E53935"
+              BorderThickness="1"
+              CornerRadius="4"
+              Padding="8">
+        <TextBlock Text="{Binding ValidationError}"
+                   FontSize="11"
+                   Foreground="#FFCDD2"
+                   TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+
+    <StackPanel Grid.Row="1"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8"
+                Margin="0,12,0,0">
+      <Button Content="Cancel" Padding="14,6" Click="OnCancelClick" />
+      <Button x:Name="SaveFolderButton"
+              AutomationProperties.AutomationId="SaveFolderButton"
+              Content="Save Folder"
+              Padding="16,6"
+              Background="#0E639C"
+              Foreground="#FFFFFF"
+              Click="OnSaveClick" />
+    </StackPanel>
+  </Grid>
+</Window>

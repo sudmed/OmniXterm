@@ -273,8 +273,8 @@
         "Sidebar Session Tree supports nested folders, tags, color badges, favorites, recent list, instant fuzzy filter, Session Editor, and Vault Lock/Unlock modal using Avalonia compiled bindings",
         "Headless UI tests in OmniXterm.UiTests verify folder/session CRUD and Vault lock/unlock flows via AppCompositionRoot"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 1
     },
     {
       "id": "M2-05b",

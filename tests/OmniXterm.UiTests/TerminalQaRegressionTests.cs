@@ -60,11 +60,7 @@ public sealed class TerminalQaRegressionTests
     public async Task Closing_MainWindow_After_Pty_Exited_Still_Disposes_Session()
     {
         var fakePty = new FakePtySession();
-        var window = new MainWindow
-        {
-            AutoStartLocalShell = false,
-            DataContext = new MainWindowViewModel(),
-        };
+        var window = WorkspaceUiTestHelpers.CreateTestWindow();
 
         window.Show();
         await window.TerminalHost.SessionController.AttachAndStartAsync(fakePty);
@@ -190,7 +186,7 @@ public sealed class TerminalQaRegressionTests
         var closedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int closedCount = 0;
 
-        var window = new MainWindow { AutoStartLocalShell = false, DataContext = new MainWindowViewModel() };
+        var window = WorkspaceUiTestHelpers.CreateTestWindow();
         window.Closed += (_, _) =>
         {
             closedCount++;

@@ -24,14 +24,15 @@ public sealed class WindowsCredentialStore : IWindowsCredentialStore
             throw new PlatformNotSupportedException("Windows Credential Manager is only supported on Windows.");
         }
 
-        if (!NativeMethods.CredReadW(targetName, CredTypeGeneric, 0, out var handle))
-        {
-            var err = Marshal.GetLastWin32Error();
-            return err == ErrorNotFound ? null : throw new Win32Exception(err);
-        }
-
+        var ok = NativeMethods.CredReadW(targetName, CredTypeGeneric, 0, out var handle);
+        var err = ok ? 0 : Marshal.GetLastWin32Error();
         using (handle)
         {
+            if (!ok)
+            {
+                return err == ErrorNotFound ? null : throw new Win32Exception(err);
+            }
+
             var cred = Marshal.PtrToStructure<NativeMethods.CREDENTIAL>(handle.DangerousGetHandle());
             var secretBytes = CopyBlob(cred.CredentialBlob, cred.CredentialBlobSize);
             var resolvedTarget = Marshal.PtrToStringUni(cred.TargetName) ?? targetName;
@@ -129,14 +130,15 @@ public sealed class WindowsCredentialStore : IWindowsCredentialStore
             throw new PlatformNotSupportedException("Windows Credential Manager is only supported on Windows.");
         }
 
-        if (!NativeMethods.CredEnumerateW(filter, 0, out var count, out var handle))
-        {
-            var err = Marshal.GetLastWin32Error();
-            return err == ErrorNotFound ? Array.Empty<string>() : throw new Win32Exception(err);
-        }
-
+        var ok = NativeMethods.CredEnumerateW(filter, 0, out var count, out var handle);
+        var err = ok ? 0 : Marshal.GetLastWin32Error();
         using (handle)
         {
+            if (!ok)
+            {
+                return err == ErrorNotFound ? Array.Empty<string>() : throw new Win32Exception(err);
+            }
+
             var results = new List<string>((int)count);
             var arrayPtr = handle.DangerousGetHandle();
             for (var i = 0; i < (int)count; i++)

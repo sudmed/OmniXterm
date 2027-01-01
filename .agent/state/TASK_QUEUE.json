@@ -202,7 +202,7 @@
         "Secrets never leak to Serilog output or sessions.yaml"
       ],
       "status": "done",
-      "retries": 2
+      "retries": 3
     },
     {
       "id": "M2-04",

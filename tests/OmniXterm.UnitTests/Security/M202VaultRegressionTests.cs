@@ -69,7 +69,7 @@ public sealed class M202VaultRegressionTests : IDisposable
         var output = new byte[32];
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Argon2id.DeriveKey(password, salt, memoryKiB, iterations, parallelism, output));
+            Argon2Kdf.DeriveKey(password, salt, memoryKiB, iterations, parallelism, output));
     }
 
     [Theory]

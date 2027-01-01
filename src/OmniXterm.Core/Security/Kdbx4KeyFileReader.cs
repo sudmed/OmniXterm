@@ -25,6 +25,11 @@ internal static class Kdbx4KeyFileReader
         var rawBytes = File.ReadAllBytes(keyFilePath);
         try
         {
+            if (Kdbx4DpapiDetector.IsDpapiBlob(rawBytes))
+            {
+                throw Kdbx4DpapiDetector.CreateWindowsUserAccountException();
+            }
+
             if (TryParseXmlKeyFile(rawBytes, destination32))
             {
                 return;
@@ -58,9 +63,22 @@ internal static class Kdbx4KeyFileReader
         }
 
         using var stringReader = new StringReader(text);
-        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
-        using var reader = XmlReader.Create(stringReader, settings);
+        using var reader = XmlReader.Create(stringReader, CreateHardenedXmlSettings());
+        var parsed = ReadXmlKeyElements(reader);
+        return parsed.InKeyFile && !string.IsNullOrWhiteSpace(parsed.DataText) &&
+               DecodeXmlKeyData(parsed.Version, parsed.DataText, parsed.DataHashAttr, destination32);
+    }
 
+    private static XmlReaderSettings CreateHardenedXmlSettings() => new()
+    {
+        DtdProcessing = DtdProcessing.Prohibit,
+        XmlResolver = null,
+        MaxCharactersInDocument = MaxKeyFileBytes,
+        MaxCharactersFromEntities = 0,
+    };
+
+    private static (bool InKeyFile, string? Version, string? DataText, string? DataHashAttr) ReadXmlKeyElements(XmlReader reader)
+    {
         string? version = null;
         string? dataText = null;
         string? dataHashAttr = null;
@@ -79,6 +97,10 @@ internal static class Kdbx4KeyFileReader
             {
                 inKeyFile = true;
             }
+            else if (reader.Name is "WindowsUserAccount" or "ProtectedUserKey")
+            {
+                throw Kdbx4DpapiDetector.CreateWindowsUserAccountException();
+            }
             else if (inKeyFile && reader.Name == "Version")
             {
                 version = reader.ReadElementContentAsString().Trim();
@@ -92,8 +114,7 @@ internal static class Kdbx4KeyFileReader
             }
         }
 
-        return inKeyFile && !string.IsNullOrWhiteSpace(dataText) &&
-               DecodeXmlKeyData(version, dataText, dataHashAttr, destination32);
+        return (inKeyFile, version, dataText, dataHashAttr);
     }
 
     private static bool DecodeXmlKeyData(

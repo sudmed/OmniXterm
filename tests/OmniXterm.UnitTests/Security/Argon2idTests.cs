@@ -16,7 +16,7 @@ public sealed class Argon2idTests
         var associatedData = Enumerable.Repeat((byte)0x04, 12).ToArray();
 
         Span<byte> output = stackalloc byte[32];
-        Argon2id.DeriveKey(
+        Argon2Kdf.DeriveKey(
             password,
             salt,
             memoryKiB: 32,
@@ -38,8 +38,8 @@ public sealed class Argon2idTests
 
         Span<byte> key1 = stackalloc byte[32];
         Span<byte> key2 = stackalloc byte[32];
-        Argon2id.DeriveKey(password, salt, memoryKiB: 65_536, iterations: 3, parallelism: 4, key1);
-        Argon2id.DeriveKey(password, salt, memoryKiB: 65_536, iterations: 3, parallelism: 4, key2);
+        Argon2Kdf.DeriveKey(password, salt, memoryKiB: 65_536, iterations: 3, parallelism: 4, key1);
+        Argon2Kdf.DeriveKey(password, salt, memoryKiB: 65_536, iterations: 3, parallelism: 4, key2);
 
         Assert.Equal(key1.ToArray(), key2.ToArray());
         Assert.Contains(key1.ToArray(), b => b != 0);
@@ -52,13 +52,13 @@ public sealed class Argon2idTests
         var password = "pw"u8.ToArray();
         var salt = new byte[32];
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2id.DeriveKey(password, salt, 16, 3, 4, output));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2id.DeriveKey(password, salt, 64, 0, 1, output));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2id.DeriveKey(password, salt, 64, 1, 0, output));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2id.DeriveKey(password, salt, 32, 1, 0x40000000, output));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2id.DeriveKey(password, salt, 524_289, 1, 1, output));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2id.DeriveKey(password, salt, 64, 65, 1, output));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2id.DeriveKey(password, salt, 512, 1, 65, output));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2Kdf.DeriveKey(password, salt, 16, 3, 4, output));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2Kdf.DeriveKey(password, salt, 64, 0, 1, output));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2Kdf.DeriveKey(password, salt, 64, 1, 0, output));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2Kdf.DeriveKey(password, salt, 32, 1, 0x40000000, output));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2Kdf.DeriveKey(password, salt, 524_289, 1, 1, output));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2Kdf.DeriveKey(password, salt, 64, 65, 1, output));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Argon2Kdf.DeriveKey(password, salt, 512, 1, 65, output));
     }
 
     [Fact]

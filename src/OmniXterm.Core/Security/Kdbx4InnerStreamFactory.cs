@@ -27,7 +27,7 @@ internal sealed class KeePassEntryRecord : IDisposable
 
 internal static class Kdbx4InnerStreamFactory
 {
-    public static IDisposable? Create(KdbxInnerStreamKind kind, ReadOnlySpan<byte> streamKey)
+    public static IKeystreamCipher? Create(KdbxInnerStreamKind kind, ReadOnlySpan<byte> streamKey)
     {
         if (kind == KdbxInnerStreamKind.None)
         {
@@ -40,7 +40,7 @@ internal static class Kdbx4InnerStreamFactory
             try
             {
                 SHA512.HashData(streamKey, hash);
-                return new ChaCha20Cipher(hash[..32], hash.Slice(32, 12), initialCounter: 0);
+                return new ChaCha20StreamCipher(hash[..32], hash.Slice(32, 12), initialCounter: 0);
             }
             finally
             {
@@ -53,7 +53,7 @@ internal static class Kdbx4InnerStreamFactory
         try
         {
             SHA256.HashData(streamKey, salsaKey);
-            return new Salsa20Cipher(salsaKey, salsaNonce);
+            return new Salsa20StreamCipher(salsaKey, salsaNonce);
         }
         finally
         {

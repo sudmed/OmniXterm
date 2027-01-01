@@ -7,16 +7,18 @@ public sealed class KeePassKdbx4SecretProvider : IKeePassSecretProvider
 {
     private const long MaxDatabaseFileBytes = 64L * 1024 * 1024;
     private readonly KeePassProviderOptions _options;
+    private readonly Kdbx4Limits _limits;
     private readonly Lock _gate = new();
     private List<KeePassEntryRecord> _entries = [];
     private bool _isUnlocked;
     private bool _disposed;
 
-    public KeePassKdbx4SecretProvider(KeePassProviderOptions options)
+    public KeePassKdbx4SecretProvider(KeePassProviderOptions options, Kdbx4Limits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.DatabasePath);
         _options = options;
+        _limits = (limits ?? Kdbx4Limits.Default).Validate();
     }
 
     public string Scheme => CredentialSchemes.KeePass;
@@ -42,7 +44,21 @@ public sealed class KeePassKdbx4SecretProvider : IKeePassSecretProvider
         ct.ThrowIfCancellationRequested();
         ThrowIfDisposed();
 
+        if (_options.UseWindowsUserAccount)
+        {
+            throw Kdbx4DpapiDetector.CreateWindowsUserAccountException();
+        }
+
         var effectiveKeyFile = string.IsNullOrWhiteSpace(keyFilePath) ? _options.KeyFilePath : keyFilePath;
+        return Task.Run(() => UnlockCore(masterPassword, effectiveKeyFile, ct), ct);
+    }
+
+    private bool UnlockCore(
+        ReadOnlyMemory<char> masterPassword,
+        string? effectiveKeyFile,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
         var fileBytes = ReadDatabaseBytes(_options.DatabasePath);
 
         Span<byte> masterCipherKey = stackalloc byte[32];
@@ -53,15 +69,16 @@ public sealed class KeePassKdbx4SecretProvider : IKeePassSecretProvider
         {
             var header = Kdbx4Header.ParseAndVerifySha256(fileBytes);
             if (!Kdbx4KeyDerivator.TryDeriveAndVerifyKeys(
-                    header, fileBytes, masterPassword.Span, effectiveKeyFile, masterCipherKey, hmacKey64))
+                    header, fileBytes, masterPassword.Span, effectiveKeyFile, masterCipherKey, hmacKey64, _limits, ct))
             {
                 Lock();
-                return Task.FromResult(false);
+                return false;
             }
 
-            parsedEntries = DecryptAndParseEntries(header, fileBytes, masterCipherKey, hmacKey64);
+            ct.ThrowIfCancellationRequested();
+            parsedEntries = DecryptAndParseEntries(header, fileBytes, masterCipherKey, hmacKey64, _limits);
             CommitUnlockedEntries(ref parsedEntries);
-            return Task.FromResult(true);
+            return true;
         }
         finally
         {
@@ -95,18 +112,19 @@ public sealed class KeePassKdbx4SecretProvider : IKeePassSecretProvider
         Kdbx4Header header,
         byte[] fileBytes,
         ReadOnlySpan<byte> masterCipherKey,
-        ReadOnlySpan<byte> hmacKey64)
+        ReadOnlySpan<byte> hmacKey64,
+        Kdbx4Limits limits)
     {
         byte[]? innerStreamKey = null;
         try
         {
             using var decrypted = Kdbx4StreamReader.DecryptAndDecompress(
-                header, fileBytes.AsSpan(header.PayloadOffset), masterCipherKey, hmacKey64);
+                header, fileBytes.AsSpan(header.PayloadOffset), masterCipherKey, hmacKey64, limits);
 
             var xmlOffset = Kdbx4StreamReader.ParseInnerHeader(
                 decrypted.WrittenSpan, out var innerStreamKind, out innerStreamKey);
 
-            return Kdbx4XmlParser.ParseEntries(decrypted.WrittenSpan[xmlOffset..], innerStreamKind, innerStreamKey);
+            return Kdbx4XmlParser.ParseEntries(decrypted.WrittenSpan[xmlOffset..], innerStreamKind, innerStreamKey, limits);
         }
         finally
         {

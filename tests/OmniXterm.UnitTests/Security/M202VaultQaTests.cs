@@ -34,7 +34,7 @@ public sealed class M202VaultQaTests : IDisposable
         var associatedData = Enumerable.Repeat((byte)0x04, 12).ToArray();
         Span<byte> output = stackalloc byte[32];
 
-        Argon2id.DeriveKey(password, salt, memoryKiB: 32, iterations: 3, parallelism: 4, output, secret, associatedData);
+        Argon2Kdf.DeriveKey(password, salt, memoryKiB: 32, iterations: 3, parallelism: 4, output, secret, associatedData);
 
         var actualHex = Convert.ToHexString(output).ToLowerInvariant();
         Assert.Equal("0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659", actualHex);

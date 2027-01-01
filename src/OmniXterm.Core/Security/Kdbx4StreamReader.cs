@@ -15,13 +15,13 @@ internal enum KdbxInnerStreamKind : uint
 internal static class Kdbx4StreamReader
 {
     private const int MaxBlockBytes = 16 * 1024 * 1024;
-    private const int MaxDecompressedBytes = 64 * 1024 * 1024;
 
     public static ZeroingByteBufferWriter DecryptAndDecompress(
         Kdbx4Header header,
         ReadOnlySpan<byte> payload,
         ReadOnlySpan<byte> masterCipherKey,
-        ReadOnlySpan<byte> hmacKey64)
+        ReadOnlySpan<byte> hmacKey64,
+        Kdbx4Limits limits)
     {
         using var ciphertextWriter = new ZeroingByteBufferWriter(Math.Max(1024, payload.Length));
         AuthenticateAndReadHmacBlocks(payload, hmacKey64, ciphertextWriter);
@@ -34,7 +34,7 @@ internal static class Kdbx4StreamReader
 
         try
         {
-            return DecompressGZip(decrypted.WrittenSpan);
+            return DecompressGZip(decrypted.WrittenSpan, limits.MaxDecompressedPayloadBytes);
         }
         finally
         {
@@ -241,7 +241,7 @@ internal static class Kdbx4StreamReader
             else
             {
                 var dest = output.GetSpan(ciphertext.Length);
-                ChaCha20Cipher.Transform(masterCipherKey, header.EncryptionIv, ciphertext, dest, initialCounter: 0);
+                ChaCha20StreamCipher.Transform(masterCipherKey, header.EncryptionIv, ciphertext, dest, initialCounter: 0);
                 output.Advance(ciphertext.Length);
             }
 
@@ -254,10 +254,10 @@ internal static class Kdbx4StreamReader
         }
     }
 
-    private static ZeroingByteBufferWriter DecompressGZip(ReadOnlySpan<byte> compressed)
+    private static ZeroingByteBufferWriter DecompressGZip(ReadOnlySpan<byte> compressed, int maxDecompressedBytes)
     {
         var compressedCopy = compressed.ToArray();
-        var initialCapacity = (int)Math.Min(MaxDecompressedBytes, Math.Max(2048L, (long)compressed.Length * 2));
+        var initialCapacity = (int)Math.Min(maxDecompressedBytes, Math.Max(2048L, (long)compressed.Length * 2));
         var output = new ZeroingByteBufferWriter(initialCapacity);
         var chunk = new byte[8192];
         try
@@ -267,16 +267,19 @@ internal static class Kdbx4StreamReader
             var total = 0;
             while (true)
             {
-                var read = gzip.Read(chunk, 0, chunk.Length);
+                var remainingAllowance = (long)maxDecompressedBytes - total + 1;
+                var toRead = (int)Math.Min(chunk.Length, remainingAllowance);
+                var read = gzip.Read(chunk, 0, toRead);
                 if (read <= 0)
                 {
                     break;
                 }
 
-                total = checked(total + read);
-                if (total > MaxDecompressedBytes)
+                total += read;
+                if (total > maxDecompressedBytes)
                 {
-                    throw new InvalidDataException("KDBX decompressed payload exceeds maximum allowed size.");
+                    throw new InvalidDataException(
+                        $"KDBX decompressed payload exceeds the maximum allowed size of {maxDecompressedBytes} bytes.");
                 }
 
                 output.Write(chunk.AsSpan(0, read));

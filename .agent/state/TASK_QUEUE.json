@@ -215,8 +215,8 @@
         "All Vault and KDBX v4 crypto operations use BouncyCastle.Cryptography 2.7.0 with zero hand-rolled crypto primitives remaining",
         "KDBX v4 reader enforces Argon2 pre-flight work/memory caps (MemoryKiB <= 524288, Iterations <= 64, Parallelism <= 16), AES-KDF wall-clock time budget (<= 10s) with cooperative CancellationToken, and 64 MiB GZip/XML caps with DTD prohibited"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 1
     },
     {
       "id": "M2-R2",

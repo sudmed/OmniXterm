@@ -3,7 +3,7 @@
 - **Project:** OmniXterm (Windows 10 build 19041+ / Windows 11 x64)
 - **Current Milestone:** M2 (M1 completed)
 - **Active Task:** none
-- **Last Completed Task:** M2-03
+- **Last Completed Task:** M2-R1
 - **Last Green Main Commit:** `d550062` (+ M1-07 PR merge)
 - **Known Risks / Blockers:** none
 
@@ -24,3 +24,4 @@
 - **M2-01** (`feat/m2-01-yaml-sessions-repo`): Implemented `AppDataPathResolver` (AppData vs `./data/` via `portable.marker`), `YamlSessionRepository` (atomic UTF-8 YAML persistence, `SessionNonSecretGuard`, folder/session tree operations), `SessionInheritanceResolver` (root-to-parent folder override merging), and `SessionSearchService` (fuzzy substring/subsequence scoring). Verified with unit, QA, and benchmark tests (10k load = 48.28 ms, 10k fuzzy search = 2.46 ms).
 - **M2-02** (`feat/m2-02-encrypted-vault`): Implemented encrypted `vault.oxv` store with RFC 9106 Argon2id (m=64MB, t=3, p=4), AES-256-GCM per-record encryption with unique 96-bit nonces and AAD binding, optional Win10 DPAPI / Windows Hello unlock, idle auto-lock, `SessionSwitch` lock, and `CryptographicOperations.ZeroMemory` key clearing. Verified wrong-password rejection, 1-byte tamper detection, and master password rotation across 373 unit and 103 UI tests.
 - **M2-03** (`feat/m2-03-external-secret-providers`): Implemented external secret providers (`WindowsCredentialSecretProvider` via Win32 `CredReadW` and `SafeCredentialHandle`, pure managed `KeePassKdbx4SecretProvider` KDBX v4 reader, `CliHookSecretProvider` using `ArgumentList`-only execution with BatBadBut protection), `SecretResolver`, and Serilog `SecretRedactingEnricher`/`Sink`. Verified with unit, concurrency, and canary zero-leak tests.
+- **M2-R1** (`feat/m2-r1-bouncycastle-kdbx4-hardening`): Replaced all custom Argon2id/Argon2d, Blake2b, ChaCha20, and Salsa20 primitives across Vault and KDBX v4 with pinned `BouncyCastle.Cryptography 2.7.0` after verifying byte-for-byte differential parity vectors. Hardened KDBX v4 ingestion with Argon2 pre-flight caps (MemoryKiB <= 524288, Iterations <= 64, Parallelism <= 16), cooperative `CancellationToken` + <= 10s AES-KDF budget, and 64 MiB GZip/XML caps with DTD prohibited.

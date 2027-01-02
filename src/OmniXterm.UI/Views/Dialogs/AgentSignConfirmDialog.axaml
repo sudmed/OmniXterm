@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Protocols"
+        x:Class="OmniXterm.UI.Views.Dialogs.AgentSignConfirmDialog"
+        x:DataType="vm:AgentSignConfirmViewModel"
+        Classes="desktop-dialog"
+        Title="Confirm Forwarded SSH Agent Signature"
+        Width="480"
+        Height="230"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="*,Auto" Margin="14,12,14,12">
+    <StackPanel Grid.Row="0" Spacing="8">
+      <TextBlock Text="A remote host is requesting a signature from your forwarded SSH Agent."
+                 FontSize="12"
+                 FontWeight="SemiBold"
+                 Foreground="#E6EDF3"
+                 TextWrapping="Wrap" />
+
+      <Border Background="#161B22"
+              BorderBrush="#30363D"
+              BorderThickness="1"
+              CornerRadius="3"
+              Padding="10,8">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding HostSummary}"
+                     FontSize="12"
+                     Foreground="#79C0FF" />
+          <TextBlock Text="{Binding KeyFingerprint}"
+                     FontSize="11"
+                     FontFamily="Consolas, Cascadia Code, monospace"
+                     Foreground="#C9D1D9"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="Approve only if you just initiated an SSH hop or Git operation on this remote host."
+                 FontSize="11"
+                 Foreground="#8B949E"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="1" Margin="0,10,0,0" Spacing="8">
+      <Border Height="1" Background="#30363D" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="DenyAgentSignButton"
+                AutomationProperties.AutomationId="DenyAgentSignButton"
+                Content="Deny"
+                IsCancel="True"
+                MinWidth="84"
+                Click="OnDenyClick" />
+        <Button x:Name="AllowAgentSignButton"
+                AutomationProperties.AutomationId="AllowAgentSignButton"
+                Classes="primary"
+                Content="Allow Once"
+                IsDefault="True"
+                MinWidth="96"
+                Click="OnAllowClick" />
+      </StackPanel>
+    </StackPanel>
+  </Grid>
+</Window>

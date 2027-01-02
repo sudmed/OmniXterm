@@ -34,3 +34,10 @@ public interface ISshAgent : IAsyncDisposable
         Func<SshAgentSignRequest, Task<bool>>? confirmationCallback = null,
         CancellationToken ct = default);
 }
+
+public interface IPageantTransport
+{
+    bool IsAvailable { get; }
+
+    Task<byte[]> SendRequestAsync(ReadOnlyMemory<byte> requestPayload, CancellationToken ct = default);
+}

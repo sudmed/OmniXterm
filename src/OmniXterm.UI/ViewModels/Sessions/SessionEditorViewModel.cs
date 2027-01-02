@@ -44,6 +44,12 @@ public sealed partial class SessionEditorViewModel : ObservableObject
     private bool _isFavorite;
 
     [ObservableProperty]
+    private bool _useSshAgent;
+
+    [ObservableProperty]
+    private bool _forwardSshAgent;
+
+    [ObservableProperty]
     private string _credentialRef = string.Empty;
 
     [ObservableProperty]
@@ -121,6 +127,8 @@ public sealed partial class SessionEditorViewModel : ObservableObject
 
     public bool HasVaultRefs => AvailableVaultRefs.Count > 0;
 
+    public bool IsSshProtocol => Protocol == ProtocolType.Ssh;
+
     public bool HasValidationError => !string.IsNullOrWhiteSpace(ValidationError);
 
     public SessionDefinition? Result { get; private set; }
@@ -178,6 +186,7 @@ public sealed partial class SessionEditorViewModel : ObservableObject
             PortText = QuickConnectParser.GetDefaultPort(value).ToString(CultureInfo.InvariantCulture);
         }
 
+        OnPropertyChanged(nameof(IsSshProtocol));
         RefreshInheritancePreview();
     }
 
@@ -210,10 +219,17 @@ public sealed partial class SessionEditorViewModel : ObservableObject
         TagsText = existing.Overrides?.Tags is { Count: > 0 } tags ? string.Join(", ", tags) : string.Empty;
         IsFavorite = existing.IsFavorite;
         Notes = existing.Notes ?? string.Empty;
-        if (existing.ProtocolOptions is not null &&
-            existing.ProtocolOptions.TryGetValue("badge_color", out string? badgeColor))
+        if (existing.ProtocolOptions is not null)
         {
-            ColorHex = badgeColor;
+            if (existing.ProtocolOptions.TryGetValue("badge_color", out string? badgeColor))
+            {
+                ColorHex = badgeColor;
+            }
+
+            UseSshAgent = existing.ProtocolOptions.TryGetValue(ProtocolOptionKeys.UseAgent, out string? useAgentRaw)
+                && bool.TryParse(useAgentRaw, out bool useAgent) && useAgent;
+            ForwardSshAgent = existing.ProtocolOptions.TryGetValue(ProtocolOptionKeys.ForwardAgent, out string? fwdRaw)
+                && bool.TryParse(fwdRaw, out bool fwd) && fwd;
         }
 
         SelectedFolder = FindFolderChoice(existing.FolderId) ?? AvailableFolders[0];
@@ -254,6 +270,9 @@ public sealed partial class SessionEditorViewModel : ObservableObject
         {
             protocolOptions?.Remove("badge_color");
         }
+
+        ApplyBoolProtocolOption(ref protocolOptions, ProtocolOptionKeys.UseAgent, Protocol == ProtocolType.Ssh && UseSshAgent);
+        ApplyBoolProtocolOption(ref protocolOptions, ProtocolOptionKeys.ForwardAgent, Protocol == ProtocolType.Ssh && ForwardSshAgent);
 
         return new SessionDefinition(
             Id: _existing?.Id ?? $"s-{Guid.NewGuid():N}"[..10],
@@ -298,4 +317,20 @@ public sealed partial class SessionEditorViewModel : ObservableObject
         string.IsNullOrWhiteSpace(folderId)
             ? AvailableFolders[0]
             : AvailableFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+
+    private static void ApplyBoolProtocolOption(
+        ref Dictionary<string, string>? options,
+        string key,
+        bool value)
+    {
+        if (value)
+        {
+            options ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            options[key] = "true";
+        }
+        else
+        {
+            options?.Remove(key);
+        }
+    }
 }

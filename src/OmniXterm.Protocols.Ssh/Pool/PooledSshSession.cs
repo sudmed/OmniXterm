@@ -266,9 +266,14 @@ internal sealed class PooledSshSession : IAsyncDisposable
             return;
         }
 
+        // Dispatch each inbound stream to a single active owner to prevent concurrent readers/writers
+        // from corrupting the channel framing across multiplexed transport leases.
+        Delegate[] subscribers = handler.GetInvocationList();
+        var singleOwner = (Func<SshChannelOpenContext, Stream, CancellationToken, Task>)subscribers[^1];
+
         var context = new SshChannelOpenContext(channelType, null, 0, e.Message.LocalChannelNumber);
         InboundSshChannelStream stream = InboundSshChannelStream.Accept(_rawSession, e.Message);
-        _ = DispatchChannelHookAsync(handler, context, stream);
+        _ = DispatchChannelHookAsync(singleOwner, context, stream);
     }
 
     private async Task DispatchChannelHookAsync(

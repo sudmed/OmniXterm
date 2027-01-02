@@ -10,14 +10,18 @@ using OmniXterm.Core.Logging;
 using OmniXterm.Core.Security;
 using OmniXterm.Core.Sessions;
 using OmniXterm.Core.Sessions.OpenSsh;
+using OmniXterm.Protocols.Local.Agent;
 using OmniXterm.Protocols.Local.ConPty;
 using OmniXterm.Protocols.Local.Security;
 using OmniXterm.Protocols.Local.Shells;
 using OmniXterm.Protocols.Ssh;
+using OmniXterm.Protocols.Ssh.Agent;
+using OmniXterm.Protocols.Ssh.Keys;
 using OmniXterm.Protocols.Ssh.Pool;
 using OmniXterm.Terminal.Core.Scrollback;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.ViewModels;
+using OmniXterm.UI.ViewModels.Protocols;
 using OmniXterm.UI.ViewModels.Security;
 using OmniXterm.UI.ViewModels.Sessions;
 using OmniXterm.UI.Views;
@@ -31,6 +35,9 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
     private readonly bool _ownsSystemLockMonitor;
     private readonly YamlSessionRepository _yamlSessionRepository;
     private readonly LocalTrustProxyCommandStore _localTrustStore;
+    private readonly Lazy<ISshKeyService> _sshKeyService;
+    private readonly Lazy<BuiltInVaultSshAgent> _builtInVaultSshAgent;
+    private readonly Lazy<CompositeSshAgent> _sshAgentBridge;
     private readonly CancellationTokenSource _rootCts = new();
     private int _disposed;
     private int _openSshStarted;
@@ -77,7 +84,10 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
 
         LocalShellDetector = Options.ShellDetector ?? new WindowsLocalShellDetector();
         PtySessionFactory = Options.PtySessionFactory ?? new ConPtySessionFactory();
-        SshConnectionPool = new SshConnectionPool(ProxyCommandTrustStore);
+        _sshKeyService = new Lazy<ISshKeyService>(() => Options.SshKeyService ?? new SshKeyService());
+        _builtInVaultSshAgent = new Lazy<BuiltInVaultSshAgent>(() => new BuiltInVaultSshAgent(VaultService));
+        _sshAgentBridge = new Lazy<CompositeSshAgent>(CreateCompositeSshAgent);
+        SshConnectionPool = new SshConnectionPool(ProxyCommandTrustStore, sshAgentProvider: () => SshAgent);
         SshTransportFactory = Options.SshTransportFactory ?? new SshNetTransportFactory(SshConnectionPool);
         WindowCoordinator = Options.WindowCoordinator ?? new WorkspaceWindowCoordinator(CreateTornOffWindow);
     }
@@ -138,6 +148,14 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
 
     public ISshTransportFactory SshTransportFactory { get; }
 
+    public ISshKeyService SshKeyService => _sshKeyService.Value;
+
+    public BuiltInVaultSshAgent BuiltInVaultSshAgent => _builtInVaultSshAgent.Value;
+
+    public CompositeSshAgent SshAgentBridge => _sshAgentBridge.Value;
+
+    public ISshAgent SshAgent => Options.SshAgent ?? _sshAgentBridge.Value;
+
     public WorkspaceWindowCoordinator WindowCoordinator { get; }
 
     public MainWindowViewModel CreateMainWindowViewModel()
@@ -162,6 +180,13 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         return new ImportSessionsViewModel(SessionImportService, OpenSshConfigParser);
+    }
+
+    public SshKeyManagerViewModel CreateSshKeyManagerViewModel()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        return new SshKeyManagerViewModel(
+            SshKeyService, VaultService, SshAgentBridge, BuiltInVaultSshAgent, AclProtector);
     }
 
     public MainWindow CreateMainWindow(WorkspaceTab? initialTab = null)
@@ -226,6 +251,7 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
 
         _rootCts.Cancel();
         await SshConnectionPool.DisposeAsync().ConfigureAwait(false);
+        await DisposeLazySshAgentsAsync().ConfigureAwait(false);
         DisposeSyncMembers();
     }
 
@@ -239,7 +265,11 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
         _rootCts.Cancel();
         try
         {
-            _ = Task.Run(() => SshConnectionPool.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(2));
+            _ = Task.Run(async () =>
+            {
+                await SshConnectionPool.DisposeAsync().ConfigureAwait(false);
+                await DisposeLazySshAgentsAsync().ConfigureAwait(false);
+            }).Wait(TimeSpan.FromSeconds(2));
         }
         catch (Exception ex)
         {

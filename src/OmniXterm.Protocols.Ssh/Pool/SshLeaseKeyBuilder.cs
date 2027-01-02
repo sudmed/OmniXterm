@@ -17,7 +17,8 @@ internal static class SshLeaseKeyBuilder
             .Append(options.Host.Trim().ToLowerInvariant()).Append(':')
             .Append(options.Port.ToString(CultureInfo.InvariantCulture))
             .Append("|legacy=").Append(options.AllowLegacyCrypto ? '1' : '0')
-            .Append("|agent=").Append(options.UseAgent ? '1' : '0');
+            .Append("|agent=").Append(options.UseAgent ? '1' : '0')
+            .Append("|fwdagent=").Append(options.ForwardAgent ? '1' : '0');
 
         if (options.PrivateKeyBytes is { IsEmpty: false } keyBytes)
         {

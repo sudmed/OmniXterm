@@ -1,5 +1,6 @@
 using System.Text;
 using OmniXterm.Contracts.Protocols;
+using OmniXterm.Protocols.Ssh.Agent;
 using OmniXterm.Protocols.Ssh.Pool;
 using OmniXterm.Protocols.Ssh.Transport;
 
@@ -92,8 +93,25 @@ public sealed partial class SshNetTransport
     private Task OnSessionX11ChannelOpened(SshChannelOpenContext context, Stream stream, CancellationToken ct) =>
         X11ChannelOpened is { } handler ? handler(context, stream, ct) : Task.CompletedTask;
 
-    private Task OnSessionAgentChannelOpened(SshChannelOpenContext context, Stream stream, CancellationToken ct) =>
-        AgentChannelOpened is { } handler ? handler(context, stream, ct) : Task.CompletedTask;
+    private Task OnSessionAgentChannelOpened(SshChannelOpenContext context, Stream stream, CancellationToken ct)
+    {
+        if (AgentChannelOpened is { } handler)
+        {
+            return handler(context, stream, ct);
+        }
+
+        if (_options is { ForwardAgent: true } opts && _pool.ResolveSshAgent() is { } agent)
+        {
+            return SshAgentForwardingBridge.ServeChannelAsync(
+                agent,
+                stream,
+                opts.Host,
+                _agentConfirmationCallback,
+                ct);
+        }
+
+        return Task.CompletedTask;
+    }
 
     private SshSessionLease RequireActiveLease()
     {

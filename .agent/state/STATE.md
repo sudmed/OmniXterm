@@ -3,8 +3,8 @@
 - **Project:** OmniXterm (Windows 10 build 19041+ / Windows 11 x64)
 - **Current Milestone:** M3 (M1 & M2 completed)
 - **Active Task:** none
-- **Last Completed Task:** M3-01
-- **Last Green Main Commit:** `f0d6d58`
+- **Last Completed Task:** M3-02
+- **Last Green Main Commit:** `12fe745`
 - **Known Risks / Blockers:** none
 
 ## Completed Task Log
@@ -32,3 +32,4 @@
 - **M2-05b** (`feat/m2-05b-session-logger-uia-vt-osc-v2`): Completed Milestone M2 with automatic `Plain`/`ANSI`/`HTML` session logging (`SecretRedactingSessionLogger`, templated path resolver, `PolicyService` forced-directory enforcement, and zero-canary-leak redaction). Added `TerminalControlAutomationPeer` for Windows UIA inspection/E2E verification, plus VT/OSC v2 invariants (DEC `?2026` synchronized output, sanitized OSC 0/2 titles, OSC 8 `https`/`http`/`mailto` scheme allowlist, and OSC 133/633 semantic prompt tracking with copy last 1..N command outputs), verified across 832/832 unit, UI, and E2E tests.
 - **M3-00 + M2 UX Overhaul** (`chore/m2-ux-overhaul-and-m3-scaffold`): Delivered high-contrast opaque terminal selection (`#E0E5EC`/`#0E1116` dark, `#1B2430`/`#F8FAFC` light), universal Win32 dark modal chrome (`DWMWA_USE_IMMERSIVE_DARK_MODE=20`), compact 21px classic session tree with 32px left activity rail, workspace Home empty-state, compact `Folder edition` color-swatch dialog, tabular `Passwords & Credentials` Vault dialog with reveal-eye sub-dialog, and `Plain` logger ConPTY/PSReadLine virtual line-buffer deduplication. Locked zero-dependency M3 contracts, created pure `net10.0` `OmniXterm.Protocols.Ssh` referencing `SSH.NET 2026.0.1` across all 10 `packages.lock.json` lockfiles, updated Docker `sshd_config` (`AllowAgentForwarding yes`), and incremented `# GOVERNANCE_EPOCH: 2`.
 - **M3-01** (`feat/m3-01-multiplexed-ssh-transport`): Implemented ref-counted multiplexed SSH transport (`SshNetTransport`, `SshConnectionPool`) sharing `shell`, `sftp`, `exec`, `direct-tcpip` (`ProxyJump`), `x11`, and `auth-agent` channels over `SSH.NET 2026.0.1`. Enforced modern-by-default crypto policy (explicit `AllowLegacyCrypto` opt-in), strict OpenSSH `known_hosts` TOFU/MITM hard block, password-to-single-echo-off keyboard-interactive fallback, SOCKS4/5 & HTTP CONNECT proxy routing to first hop with remote DNS, `local-trust.json` SHA-256 `ProxyCommand` consent, zero-replay reconnect halting Macro/MultiExec, and live UI dialog/pane wiring verified with unit, headless UI, and Docker OpenSSH integration tests.
+- **M3-02** (`feat/m3-02-ssh-keygen-and-agent-bridge`): Implemented `SshKeyService` generating Ed25519, ECDSA (P-256/384/521), and RSA-2048/4096 keys with OpenSSH/PEM/PKCS#8/PPK v2/v3 conversion and exact `ssh-keygen` SHA-256 fingerprints. Added Windows 10 agent bridge (`OpenSshPipeAgent`, `PageantSshAgent`/`WindowsPageantTransport`, `BuiltInVaultSshAgent`, `CompositeSshAgent`) with per-sign forwarding confirmation (`SshAgentForwardingBridge`, `AgentSignConfirmDialog`) and `SshKeyManagerDialog` UI, verified across 798 unit, 150 UI, and Docker OpenSSH integration tests.

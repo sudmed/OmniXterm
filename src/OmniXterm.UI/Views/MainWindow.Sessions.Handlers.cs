@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using Avalonia.Interactivity;
 using OmniXterm.UI.ViewModels;
+using OmniXterm.UI.ViewModels.Protocols;
 using OmniXterm.UI.ViewModels.Sessions;
+using OmniXterm.UI.Views.Dialogs;
 
 namespace OmniXterm.UI.Views;
 
@@ -47,6 +49,21 @@ public sealed partial class MainWindow
 
     private void OnStatusVaultClick(object? sender, RoutedEventArgs e) =>
         _ = RunDialogSafeAsync(OpenVaultDialogAsync);
+
+    private void OnStatusKeysClick(object? sender, RoutedEventArgs e) =>
+        _ = RunDialogSafeAsync(OpenSshKeyManagerDialogAsync);
+
+    public async Task OpenSshKeyManagerDialogAsync()
+    {
+        if (_compositionRoot is null)
+        {
+            return;
+        }
+
+        SshKeyManagerViewModel vm = _compositionRoot.CreateSshKeyManagerViewModel();
+        var dialog = new SshKeyManagerDialog(vm);
+        await dialog.ShowDialog(this).ConfigureAwait(true);
+    }
 
     private void OnSessionTreeNewSessionRequested(string? folderId) =>
         _ = RunDialogSafeAsync(() => OpenNewSessionDialogAsync(folderId));

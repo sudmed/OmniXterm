@@ -15,16 +15,21 @@ public sealed class SshConnectionPool : IAsyncDisposable
     private readonly ConcurrentDictionary<string, PooledSshSession> _sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _keyLocks = new(StringComparer.Ordinal);
     private readonly IProxyCommandTrustStore? _proxyCommandTrustStore;
+    private readonly Func<ISshAgent?>? _sshAgentProvider;
     private readonly TimeSpan _connectTimeout;
     private int _disposed;
 
     public SshConnectionPool(
         IProxyCommandTrustStore? proxyCommandTrustStore = null,
-        TimeSpan? connectTimeout = null)
+        TimeSpan? connectTimeout = null,
+        Func<ISshAgent?>? sshAgentProvider = null)
     {
         _proxyCommandTrustStore = proxyCommandTrustStore;
         _connectTimeout = connectTimeout ?? TimeSpan.FromSeconds(30);
+        _sshAgentProvider = sshAgentProvider;
     }
+
+    internal ISshAgent? ResolveSshAgent() => _sshAgentProvider?.Invoke();
 
     public int ActiveSessionCount => _sessions.Count;
 
@@ -63,12 +68,8 @@ public sealed class SshConnectionPool : IAsyncDisposable
             }
 
             PooledSshSession created = await ConnectWithAuthFallbackAsync(
-                leaseKey,
-                options,
-                hostKeyVerifier,
-                interactivePrompt,
-                proxyCommandConsentCallback,
-                ct).ConfigureAwait(false);
+                leaseKey, options, hostKeyVerifier, interactivePrompt, proxyCommandConsentCallback, ct)
+                .ConfigureAwait(false);
 
             created.TryAddRef();
             _sessions[leaseKey] = created;
@@ -128,12 +129,8 @@ public sealed class SshConnectionPool : IAsyncDisposable
         try
         {
             return await ConnectNewSessionAsync(
-                leaseKey,
-                options,
-                hostKeyVerifier,
-                interactivePrompt,
-                proxyCommandConsentCallback,
-                ct).ConfigureAwait(false);
+                leaseKey, options, hostKeyVerifier, interactivePrompt, proxyCommandConsentCallback, ct)
+                .ConfigureAwait(false);
         }
         catch (SshAuthenticationException) when (options.Password is null)
         {
@@ -149,12 +146,8 @@ public sealed class SshConnectionPool : IAsyncDisposable
 
             SshConnectionOptions retryOptions = options with { Password = promptedPassword };
             return await ConnectNewSessionAsync(
-                leaseKey,
-                retryOptions,
-                hostKeyVerifier,
-                interactivePrompt,
-                proxyCommandConsentCallback,
-                ct).ConfigureAwait(false);
+                leaseKey, retryOptions, hostKeyVerifier, interactivePrompt, proxyCommandConsentCallback, ct)
+                .ConfigureAwait(false);
         }
     }
 
@@ -176,7 +169,11 @@ public sealed class SshConnectionPool : IAsyncDisposable
             (SshConnectionOptions effectiveHopOptions, parentJumpLease) = await ResolveHopOptionsAsync(
                 options, hostKeyVerifier, interactivePrompt, proxyCommandConsentCallback, ct).ConfigureAwait(false);
 
-            authBundle = SshAuthenticationBuilder.Build(effectiveHopOptions, interactivePrompt, ct);
+            authBundle = SshAuthenticationBuilder.Build(
+                effectiveHopOptions,
+                interactivePrompt,
+                ct,
+                ResolveSshAgent());
             ConnectionInfo connInfo = BuildConnectionInfo(effectiveHopOptions, authBundle.Methods);
             (client, transportBridge) = await CreateConfiguredClientAsync(
                 connInfo, effectiveHopOptions, parentJumpLease, proxyCommandConsentCallback, ct).ConfigureAwait(false);

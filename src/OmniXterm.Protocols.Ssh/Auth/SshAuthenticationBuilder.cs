@@ -1,5 +1,9 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text;
 using OmniXterm.Contracts.Protocols;
+using OmniXterm.Protocols.Ssh.Agent;
+using OmniXterm.Protocols.Ssh.Keys;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 
@@ -35,7 +39,9 @@ internal static class SshAuthenticationBuilder
     public static SshAuthenticationBundle Build(
         SshConnectionOptions options,
         Func<string, string, bool, Task<string?>> interactivePrompt,
-        CancellationToken ct)
+        CancellationToken ct,
+        ISshAgent? sshAgent = null,
+        Func<SshAgentSignRequest, Task<bool>>? agentConfirmationCallback = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(interactivePrompt);
@@ -46,6 +52,7 @@ internal static class SshAuthenticationBuilder
         try
         {
             AddPrivateKeyMethod(options, methods, disposables);
+            AddAgentMethod(options, sshAgent, agentConfirmationCallback, methods, disposables, ct);
             AddPasswordMethod(options, methods, disposables);
             AddKeyboardInteractiveMethod(options, interactivePrompt, methods, disposables, ct);
 
@@ -68,6 +75,49 @@ internal static class SshAuthenticationBuilder
         }
     }
 
+    private static void AddAgentMethod(
+        SshConnectionOptions options,
+        ISshAgent? sshAgent,
+        Func<SshAgentSignRequest, Task<bool>>? agentConfirmationCallback,
+        List<AuthenticationMethod> methods,
+        List<IDisposable> disposables,
+        CancellationToken ct)
+    {
+        if (!options.UseAgent || sshAgent is not { IsAvailable: true })
+        {
+            return;
+        }
+
+        IReadOnlyList<SshAgentIdentity> identities;
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+            identities = sshAgent.ListIdentitiesAsync(timeoutCts.Token).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Debug.WriteLine($"Skipping SSH agent auth because listing identities failed: {ex.Message}");
+            return;
+        }
+
+        if (identities.Count == 0)
+        {
+            return;
+        }
+
+        var agentSource = new SshAgentPrivateKeySource(
+            identities,
+            sshAgent,
+            options.Host,
+            options.AllowLegacyCrypto,
+            agentConfirmationCallback,
+            ct);
+        var method = new PrivateKeyAuthenticationMethod(options.Username, agentSource);
+        disposables.Add(method);
+        methods.Add(method);
+    }
+
     private static void AddPrivateKeyMethod(
         SshConnectionOptions options,
         List<AuthenticationMethod> methods,
@@ -79,12 +129,27 @@ internal static class SshAuthenticationBuilder
         }
 
         byte[] keyCopy = keyMemory.ToArray();
+        byte[]? convertedBytes = null;
         try
         {
-            using var stream = new MemoryStream(keyCopy, writable: false);
-            PrivateKeyFile keyFile = string.IsNullOrEmpty(options.PrivateKeyPassphrase)
-                ? new PrivateKeyFile(stream)
-                : new PrivateKeyFile(stream, options.PrivateKeyPassphrase);
+            PrivateKeyFile keyFile;
+            try
+            {
+                using var stream = new MemoryStream(keyCopy, writable: false);
+                keyFile = string.IsNullOrEmpty(options.PrivateKeyPassphrase)
+                    ? new PrivateKeyFile(stream)
+                    : new PrivateKeyFile(stream, options.PrivateKeyPassphrase);
+            }
+            catch (Exception ex) when (ex is SshException or NotSupportedException or FormatException)
+            {
+                // Fallback through SshKeyService for PPK v2/v3 or PKCS#8 variants SSH.NET cannot read directly.
+                ParsedSshPrivateKey parsed = SshKeyService.ParsePrivateKey(keyCopy, options.PrivateKeyPassphrase);
+                string openSshText = OpenSshKeyCodec.Encode(parsed, passphrase: null);
+                convertedBytes = Encoding.UTF8.GetBytes(openSshText);
+                using var convertedStream = new MemoryStream(convertedBytes, writable: false);
+                keyFile = new PrivateKeyFile(convertedStream);
+            }
+
             disposables.Add(keyFile);
 
             var method = new PrivateKeyAuthenticationMethod(options.Username, keyFile);
@@ -94,6 +159,10 @@ internal static class SshAuthenticationBuilder
         finally
         {
             CryptographicOperations.ZeroMemory(keyCopy);
+            if (convertedBytes is not null)
+            {
+                CryptographicOperations.ZeroMemory(convertedBytes);
+            }
         }
     }
 

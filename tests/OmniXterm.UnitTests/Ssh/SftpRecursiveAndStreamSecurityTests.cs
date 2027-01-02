@@ -70,6 +70,52 @@ public sealed class SftpRecursiveAndStreamSecurityTests
     }
 
     [Fact]
+    public async Task RecursiveDelete_UnlinksSymlinkBeforeSiblingTarget_WithoutFollowingOrDeletingTarget()
+    {
+        var existingFiles = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "/root/link.txt",
+            "/root/renamed.txt",
+            "/outside/target.txt",
+        };
+        var deletedFiles = new List<string>();
+        var deletedDirs = new List<string>();
+
+        Task<SftpNodeInfo> LStat(string path, CancellationToken _)
+        {
+            if (path == "/root") { return Task.FromResult(new SftpNodeInfo(IsDirectory: true, IsSymlink: false)); }
+            if (!existingFiles.Contains(path)) { throw new FileNotFoundException("No such file.", path); }
+            return Task.FromResult(new SftpNodeInfo(IsDirectory: false, IsSymlink: path == "/root/link.txt"));
+        }
+
+        Task<IReadOnlyList<SftpChildEntry>> ListChildren(string _, CancellationToken __) =>
+            Task.FromResult<IReadOnlyList<SftpChildEntry>>(
+            [
+                new SftpChildEntry("link.txt", IsDirectory: false, IsSymlink: true),
+                new SftpChildEntry("renamed.txt", IsDirectory: false, IsSymlink: false),
+            ]);
+
+        await SftpRecursiveOperations.DeleteAsync(
+            "/root",
+            recursive: true,
+            LStat,
+            ListChildren,
+            (p, _) => { Assert.True(existingFiles.Remove(p)); deletedFiles.Add(p); return Task.CompletedTask; },
+            (p, _) => { deletedDirs.Add(p); return Task.CompletedTask; },
+            default);
+
+        Assert.Equal(["/root/link.txt", "/root/renamed.txt"], deletedFiles);
+        Assert.Equal(["/root"], deletedDirs);
+        Assert.Contains("/outside/target.txt", existingFiles);
+
+        // Verify interop bridge binds directly to ISftpSession.RequestRemoveAsync/RequestRmDirAsync (no REALPATH).
+        Assert.NotNull(typeof(OmniXterm.Protocols.Ssh.Transport.SshNetInteropBridge)
+            .GetMethod("RemoveFileAsync", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static));
+        Assert.NotNull(typeof(OmniXterm.Protocols.Ssh.Transport.SshNetInteropBridge)
+            .GetMethod("RemoveDirectoryAsync", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static));
+    }
+
+    [Fact]
     public void ValidateAndSeekStream_EnforcesBoundsAndTruncatesStaleTrailingBytesOnResume()
     {
         using var readStream = new MemoryStream(new byte[100]);

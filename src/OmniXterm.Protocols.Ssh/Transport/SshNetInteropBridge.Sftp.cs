@@ -50,6 +50,20 @@ internal static partial class SshNetInteropBridge
             [typeof(string), typeof(SftpFileAttributes)])
         ?? throw new MissingMethodException("ISftpSession", "RequestSetStat");
 
+    private static readonly MethodInfo SftpSessionRequestRemoveAsyncMethod =
+        SftpSessionInterfaceType.GetMethod(
+            "RequestRemoveAsync",
+            BindingFlags.Instance | BindingFlags.Public,
+            [typeof(string), typeof(CancellationToken)])
+        ?? throw new MissingMethodException("ISftpSession", "RequestRemoveAsync");
+
+    private static readonly MethodInfo SftpSessionRequestRmDirAsyncMethod =
+        SftpSessionInterfaceType.GetMethod(
+            "RequestRmDirAsync",
+            BindingFlags.Instance | BindingFlags.Public,
+            [typeof(string), typeof(CancellationToken)])
+        ?? throw new MissingMethodException("ISftpSession", "RequestRmDirAsync");
+
     public static ScpClient CreateMultiplexedScpClient(ConnectionInfo connectionInfo, Session sharedSession)
     {
         ArgumentNullException.ThrowIfNull(connectionInfo);
@@ -116,6 +130,30 @@ internal static partial class SshNetInteropBridge
         return Task.Run(
             () => InvokeUnwrapped(SftpSessionRequestSetStatMethod, sftpSession, [remotePath, attributes]),
             ct);
+    }
+
+    public static Task RemoveFileAsync(
+        SftpClient client,
+        string remotePath,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        object sftpSession = GetActiveSftpSession(client);
+        object? result = InvokeUnwrapped(SftpSessionRequestRemoveAsyncMethod, sftpSession, [remotePath, ct]);
+        return result as Task
+            ?? throw new InvalidOperationException("SFTP RequestRemoveAsync returned unexpected result.");
+    }
+
+    public static Task RemoveDirectoryAsync(
+        SftpClient client,
+        string remotePath,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        object sftpSession = GetActiveSftpSession(client);
+        object? result = InvokeUnwrapped(SftpSessionRequestRmDirAsyncMethod, sftpSession, [remotePath, ct]);
+        return result as Task
+            ?? throw new InvalidOperationException("SFTP RequestRmDirAsync returned unexpected result.");
     }
 
     private static object GetActiveSftpSession(SftpClient client)

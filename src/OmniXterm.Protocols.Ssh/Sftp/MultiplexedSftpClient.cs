@@ -109,12 +109,12 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
     {
         ThrowIfDisposed();
         return SftpRecursiveOperations.DeleteAsync(
-            remotePath,
+            ResolveAbsolutePath(remotePath),
             recursive,
             LStatNodeAsync,
             ListChildNodesAsync,
-            (path, token) => _sftpClient.DeleteFileAsync(path, token),
-            (path, token) => _sftpClient.DeleteDirectoryAsync(path, token),
+            (path, token) => SshNetInteropBridge.RemoveFileAsync(_sftpClient, path, token),
+            (path, token) => SshNetInteropBridge.RemoveDirectoryAsync(_sftpClient, path, token),
             ct);
     }
 
@@ -127,7 +127,7 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
         ThrowIfDisposed();
         short decimalOctalMode = ConvertUnixMaskToDecimalOctal(octalMode);
         return SftpRecursiveOperations.ChangePermissionsAsync(
-            remotePath,
+            ResolveAbsolutePath(remotePath),
             recursive,
             LStatNodeAsync,
             ListChildNodesAsync,
@@ -149,7 +149,7 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
         }
 
         return SftpRecursiveOperations.ChangeOwnerAsync(
-            remotePath,
+            ResolveAbsolutePath(remotePath),
             recursive,
             LStatNodeAsync,
             ListChildNodesAsync,
@@ -163,7 +163,7 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
         CancellationToken ct = default)
     {
         ThrowIfDisposed();
-        string normalized = RemotePathHelper.NormalizeRemotePath(remotePath);
+        string normalized = ResolveAbsolutePath(remotePath);
 
         try
         {
@@ -278,6 +278,20 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
             Debug.WriteLine($"Symlink target resolution failed for '{fullPath}': {ex.Message}");
             return null;
         }
+    }
+
+    private string ResolveAbsolutePath(string remotePath)
+    {
+        string normalized = RemotePathHelper.NormalizeRemotePath(remotePath);
+        if (normalized.StartsWith('/'))
+        {
+            return normalized;
+        }
+
+        string cwd = _sftpClient.WorkingDirectory;
+        return string.IsNullOrWhiteSpace(cwd)
+            ? normalized
+            : RemotePathHelper.CombineRemotePath(cwd, normalized);
     }
 
     private void ThrowIfDisposed() =>

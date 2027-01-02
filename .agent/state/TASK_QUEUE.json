@@ -345,7 +345,7 @@
         "Transfer Queue supports progress, speed, ETA, pause, cancel, resume, and Overwrite/Skip/Rename/OverwriteIfNewer policies; 256 MB transfer against Docker SFTP runs without blocking terminal input"
       ],
       "status": "done",
-      "retries": 1
+      "retries": 2
     },
     {
       "id": "M3-04",

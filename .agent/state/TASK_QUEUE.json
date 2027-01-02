@@ -344,8 +344,8 @@
         "Remote-to-remote transfer defaults to in-memory Client-Relay; opt-in Direct Host-to-Host requires explicit security warning",
         "Transfer Queue supports progress, speed, ETA, pause, cancel, resume, and Overwrite/Skip/Rename/OverwriteIfNewer policies; 256 MB transfer against Docker SFTP runs without blocking terminal input"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 2
     },
     {
       "id": "M3-04",

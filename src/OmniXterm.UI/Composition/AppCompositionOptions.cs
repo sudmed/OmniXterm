@@ -47,6 +47,10 @@ public sealed record AppCompositionOptions
 
     public ISshTransportFactory? SshTransportFactory { get; init; }
 
+    public ITransferQueue? TransferQueue { get; init; }
+
+    public int MaxConcurrentTransfers { get; init; } = 2;
+
     public ISshKeyService? SshKeyService { get; init; }
 
     public ISshAgent? SshAgent { get; init; }

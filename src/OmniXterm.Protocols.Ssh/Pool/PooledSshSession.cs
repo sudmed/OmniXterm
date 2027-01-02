@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using OmniXterm.Contracts.Protocols;
 using OmniXterm.Protocols.Ssh.Auth;
+using OmniXterm.Protocols.Ssh.Scp;
 using OmniXterm.Protocols.Ssh.Sftp;
 using OmniXterm.Protocols.Ssh.Transport;
 using Renci.SshNet;
@@ -140,6 +141,30 @@ internal sealed class PooledSshSession : IAsyncDisposable
         {
             sftpClient?.Dispose();
             await sftpLease.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<IScpClient> OpenScpAsync(SshConnectionPool pool, CancellationToken ct)
+    {
+        ThrowIfUnavailable();
+        if (!TryAddRef())
+        {
+            throw new IOException("SSH session is closing and cannot open an SCP channel.");
+        }
+
+        var scpLease = new SshSessionLease(this, pool);
+        ScpClient? scpClient = null;
+        try
+        {
+            scpClient = SshNetInteropBridge.CreateMultiplexedScpClient(_client.ConnectionInfo, _rawSession);
+            await scpClient.ConnectAsync(ct).ConfigureAwait(false);
+            return new MultiplexedScpClient(scpClient, scpLease);
+        }
+        catch
+        {
+            scpClient?.Dispose();
+            await scpLease.DisposeAsync().ConfigureAwait(false);
             throw;
         }
     }

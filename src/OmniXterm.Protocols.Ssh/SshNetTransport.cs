@@ -200,6 +200,13 @@ public sealed partial class SshNetTransport : ISshMultiplexedTransport
         return lease.Session.OpenSftpAsync(_pool, ct);
     }
 
+    public Task<IScpClient> OpenScpAsync(CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        SshSessionLease lease = RequireActiveLease();
+        return lease.Session.OpenScpAsync(_pool, ct);
+    }
+
     public Task<SshExecResult> ExecuteCommandAsync(
         string command,
         TimeSpan timeout,

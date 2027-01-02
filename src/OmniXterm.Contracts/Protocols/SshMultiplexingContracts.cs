@@ -37,6 +37,8 @@ public interface ISshMultiplexedTransport : ISshTransport
         int targetPort,
         CancellationToken ct = default);
 
+    Task<IScpClient> OpenScpAsync(CancellationToken ct = default);
+
     Task CancelReconnectAsync();
 
     Task RetryReconnectNowAsync(CancellationToken ct = default);

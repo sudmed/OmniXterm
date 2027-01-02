@@ -70,7 +70,11 @@ public sealed partial class TransferQueue : ITransferQueue, IAsyncDisposable
         return Enqueue(request);
     }
 
-    public string Enqueue(TransferRequest request)
+    public string Enqueue(TransferRequest request) => Enqueue(request, directTransferConfirmerOverride: null);
+
+    public string Enqueue(
+        TransferRequest request,
+        Func<DirectTransferSecurityWarning, Task<bool>>? directTransferConfirmerOverride)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(request);
@@ -79,7 +83,7 @@ public sealed partial class TransferQueue : ITransferQueue, IAsyncDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(request.DestinationPath);
 
         string id = $"xfer-{Guid.NewGuid():N}";
-        var job = new TransferJob(id, request, _timeProvider);
+        var job = new TransferJob(id, request, _timeProvider, directTransferConfirmerOverride);
         _jobs[id] = job;
 
         EmitProgress(job.GetSnapshot());

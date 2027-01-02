@@ -1,0 +1,169 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OmniXterm.UI.ViewModels.Sftp"
+             xmlns:icons="using:OmniXterm.UI.Icons"
+             x:Class="OmniXterm.UI.Views.Sftp.TransferQueueStripView"
+             x:DataType="vm:TransferQueueStripViewModel"
+             IsVisible="{Binding HasTransfers}">
+  <UserControl.Styles>
+    <Style Selector="Button.xfer-btn">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="#C9D1D9" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.xfer-btn:pointerover">
+      <Setter Property="Background" Value="#2E343B" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Background="#1B1F23"
+          BorderBrush="#333333"
+          BorderThickness="0,1,0,0"
+          Padding="6,4">
+    <StackPanel Spacing="4">
+      <!-- Compact single-row summary & primary transfer strip -->
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="2">
+        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+            <TextBlock x:Name="PrimaryTransferName"
+                       AutomationProperties.AutomationId="SftpTransferPrimaryName"
+                       Text="{Binding PrimaryTransfer.FileName, FallbackValue=''}"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="#E6EDF3"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="TransferSummaryText"
+                       Grid.Column="1"
+                       AutomationProperties.AutomationId="SftpTransferSummaryText"
+                       Text="{Binding PrimaryTransfer.SummaryLine, FallbackValue=''}"
+                       FontSize="10"
+                       Foreground="#9DA5B4" />
+          </Grid>
+          <ProgressBar x:Name="PrimaryTransferProgressBar"
+                       AutomationProperties.AutomationId="SftpTransferProgressBar"
+                       Minimum="0"
+                       Maximum="100"
+                       Value="{Binding PrimaryTransfer.ProgressPercent, FallbackValue=0}"
+                       Height="3"
+                       MinHeight="3"
+                       Foreground="#007ACC"
+                       Background="#2D333B" />
+        </StackPanel>
+
+        <Button x:Name="PrimaryPauseButton"
+                Grid.Column="1"
+                Classes="xfer-btn"
+                AutomationProperties.AutomationId="SftpTransferPauseButton"
+                IsVisible="{Binding PrimaryTransfer.CanPause, FallbackValue=False}"
+                ToolTip.Tip="Pause transfer"
+                Click="OnPrimaryPauseClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.PauseIcon}" Width="10" Height="10" />
+        </Button>
+
+        <Button x:Name="PrimaryResumeButton"
+                Grid.Column="2"
+                Classes="xfer-btn"
+                AutomationProperties.AutomationId="SftpTransferResumeButton"
+                IsVisible="{Binding PrimaryTransfer.CanResume, FallbackValue=False}"
+                ToolTip.Tip="Resume transfer"
+                Click="OnPrimaryResumeClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.PlayIcon}" Width="10" Height="10" />
+        </Button>
+
+        <Button x:Name="PrimaryCancelButton"
+                Grid.Column="3"
+                Classes="xfer-btn"
+                AutomationProperties.AutomationId="SftpTransferCancelButton"
+                IsVisible="{Binding PrimaryTransfer.CanCancel, FallbackValue=False}"
+                ToolTip.Tip="Cancel transfer"
+                Click="OnPrimaryCancelClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.CloseX}" Width="10" Height="10" />
+        </Button>
+
+        <Button x:Name="ClearCompletedButton"
+                Grid.Column="4"
+                Classes="xfer-btn"
+                ToolTip.Tip="Clear completed transfers"
+                Click="OnClearCompletedClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.ClearAll}" Width="11" Height="11" />
+        </Button>
+
+        <Button x:Name="ExpandQueueButton"
+                Grid.Column="5"
+                Classes="xfer-btn"
+                AutomationProperties.AutomationId="SftpTransferExpandButton"
+                Content="{Binding ExpandToggleGlyph}"
+                FontSize="11"
+                ToolTip.Tip="Expand / Collapse Transfer Queue"
+                Click="OnToggleExpandClick" />
+      </Grid>
+
+      <!-- Expandable transfer queue list -->
+      <Border IsVisible="{Binding IsExpanded}"
+              MaxHeight="132"
+              Background="#14171A"
+              BorderBrush="#2D333B"
+              BorderThickness="1"
+              CornerRadius="2"
+              Padding="2">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TransferItemViewModel">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto"
+                      ColumnSpacing="4"
+                      Margin="2,2">
+                  <TextBlock Grid.Column="0"
+                             Text="{Binding DirectionArrow}"
+                             FontSize="11"
+                             Foreground="#58A6FF"
+                             VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Spacing="1">
+                    <TextBlock Text="{Binding FileName}"
+                               FontSize="11"
+                               Foreground="#E6EDF3"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding SummaryLine}"
+                               FontSize="10"
+                               Foreground="#8B949E"
+                               TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <Button Grid.Column="2"
+                          Classes="xfer-btn"
+                          IsVisible="{Binding CanPause}"
+                          Tag="{Binding TransferId}"
+                          ToolTip.Tip="Pause"
+                          Click="OnRowPauseClick">
+                    <PathIcon Data="{x:Static icons:VectorIcons.PauseIcon}" Width="9" Height="9" />
+                  </Button>
+                  <Button Grid.Column="3"
+                          Classes="xfer-btn"
+                          IsVisible="{Binding CanResume}"
+                          Tag="{Binding TransferId}"
+                          ToolTip.Tip="Resume"
+                          Click="OnRowResumeClick">
+                    <PathIcon Data="{x:Static icons:VectorIcons.PlayIcon}" Width="9" Height="9" />
+                  </Button>
+                  <Button Grid.Column="4"
+                          Classes="xfer-btn"
+                          IsVisible="{Binding CanCancel}"
+                          Tag="{Binding TransferId}"
+                          ToolTip.Tip="Cancel"
+                          Click="OnRowCancelClick">
+                    <PathIcon Data="{x:Static icons:VectorIcons.CloseX}" Width="9" Height="9" />
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -64,6 +64,10 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
 
     public event Action<int>? SessionExited;
 
+    public event Func<TerminalHostView, ValueTask>? DisposingAsync;
+
+    public event Action<TerminalHostView>? DisposingSync;
+
     public void FeedOutput(ReadOnlySpan<byte> utf8Bytes)
     {
         if (IsDisposed)
@@ -124,6 +128,7 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
             return;
         }
 
+        DisposingSync?.Invoke(this);
         DetachUiResources();
         _sessionController.DisposeSyncResources();
     }
@@ -133,6 +138,15 @@ public sealed partial class TerminalHostView : UserControl, IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
+        }
+
+        Func<TerminalHostView, ValueTask>? disposingAsync = DisposingAsync;
+        if (disposingAsync is not null)
+        {
+            foreach (Delegate handler in disposingAsync.GetInvocationList())
+            {
+                await ((Func<TerminalHostView, ValueTask>)handler)(this).ConfigureAwait(false);
+            }
         }
 
         if (Dispatcher.UIThread.CheckAccess())

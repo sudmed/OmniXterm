@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using OmniXterm.Contracts;
 using OmniXterm.Core;
 using OmniXterm.UI.ViewModels.Sessions;
+using OmniXterm.UI.ViewModels.Sftp;
 
 namespace OmniXterm.UI.ViewModels;
 
@@ -23,6 +24,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _isSidebarCollapsed;
 
     [ObservableProperty]
+    private bool _isSftpPanelActive;
+
+    [ObservableProperty]
+    private bool _autoOpenSftpOnSshConnect = true;
+
+    [ObservableProperty]
     private bool _isHomeViewVisible;
 
     [ObservableProperty]
@@ -31,9 +38,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _sessionLoggingLabel = string.Empty;
 
-    public MainWindowViewModel(SessionTreeViewModel? sessionTree = null)
+    public MainWindowViewModel(
+        SessionTreeViewModel? sessionTree = null,
+        SftpBrowserViewModel? sftpBrowser = null)
     {
         SessionTree = sessionTree;
+        SftpBrowser = sftpBrowser;
         if (SessionTree is not null)
         {
             SessionTree.StatusMessageChanged += OnSessionTreeStatusMessageChanged;
@@ -47,16 +57,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public SessionTreeViewModel? SessionTree { get; }
 
-    public string SidebarToggleLabel => IsSidebarCollapsed ? "▶ Sessions" : "◀ Sessions";
+    public SftpBrowserViewModel? SftpBrowser { get; }
 
-    public bool IsSessionsActivityActive => SessionTree is null || SessionTree.IsAllMode;
+    public string SidebarToggleLabel => IsSidebarCollapsed
+        ? (IsSftpPanelActive ? "▶ SFTP" : "▶ Sessions")
+        : (IsSftpPanelActive ? "◀ SFTP" : "◀ Sessions");
 
-    public bool IsFavoritesActivityActive => SessionTree is { IsFavoritesMode: true };
+    public bool IsSessionTreeVisible => !IsSftpPanelActive;
+
+    public bool IsSessionsActivityActive => !IsSftpPanelActive && (SessionTree is null || SessionTree.IsAllMode);
+
+    public bool IsFavoritesActivityActive => !IsSftpPanelActive && SessionTree is { IsFavoritesMode: true };
+
+    public bool IsSftpActivityActive => IsSftpPanelActive;
 
     public void RefreshActivityRailState()
     {
+        OnPropertyChanged(nameof(IsSessionTreeVisible));
         OnPropertyChanged(nameof(IsSessionsActivityActive));
         OnPropertyChanged(nameof(IsFavoritesActivityActive));
+        OnPropertyChanged(nameof(IsSftpActivityActive));
+        OnPropertyChanged(nameof(SidebarToggleLabel));
     }
 
     public void Dispose()
@@ -73,10 +94,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SessionTree.PropertyChanged -= OnSessionTreePropertyChanged;
             SessionTree.Dispose();
         }
+
+        SftpBrowser?.Dispose();
     }
 
     partial void OnIsSidebarCollapsedChanged(bool value) =>
         OnPropertyChanged(nameof(SidebarToggleLabel));
+
+    partial void OnIsSftpPanelActiveChanged(bool value) =>
+        RefreshActivityRailState();
 
     private void OnSessionTreeStatusMessageChanged(string message)
     {

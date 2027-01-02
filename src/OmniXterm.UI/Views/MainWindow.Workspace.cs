@@ -91,6 +91,8 @@ public sealed partial class MainWindow
         {
             SetHomeViewVisible(true);
         }
+
+        TrackSftpActiveTab(tab);
     }
 
     private void OnFocusModeChanged(bool isFocusMode)
@@ -106,14 +108,22 @@ public sealed partial class MainWindow
             MainWindow? dockTarget = _coordinator.FindDockTarget(this, screenPoint.Value);
             if (dockTarget is not null)
             {
-                _coordinator.DockTabInto(this, tab.TabId, dockTarget);
+                if (_coordinator.DockTabInto(this, tab.TabId, dockTarget))
+                {
+                    TransferSshBindingsForTab(tab, dockTarget);
+                }
+
                 return;
             }
         }
 
         if (WorkspaceHost.Tabs.Count > 1)
         {
-            _coordinator.TearOffTab(this, tab.TabId, screenPoint);
+            MainWindow? tornOff = _coordinator.TearOffTab(this, tab.TabId, screenPoint);
+            if (tornOff is not null)
+            {
+                TransferSshBindingsForTab(tab, tornOff);
+            }
         }
     }
 

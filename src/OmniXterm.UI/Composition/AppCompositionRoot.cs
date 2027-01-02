@@ -18,6 +18,7 @@ using OmniXterm.Protocols.Ssh;
 using OmniXterm.Protocols.Ssh.Agent;
 using OmniXterm.Protocols.Ssh.Keys;
 using OmniXterm.Protocols.Ssh.Pool;
+using OmniXterm.Protocols.Ssh.Sftp;
 using OmniXterm.Protocols.Ssh.Transfers;
 using OmniXterm.Terminal.Core.Scrollback;
 using OmniXterm.UI.Controls.Layout;
@@ -25,6 +26,7 @@ using OmniXterm.UI.ViewModels;
 using OmniXterm.UI.ViewModels.Protocols;
 using OmniXterm.UI.ViewModels.Security;
 using OmniXterm.UI.ViewModels.Sessions;
+using OmniXterm.UI.ViewModels.Sftp;
 using OmniXterm.UI.Views;
 
 namespace OmniXterm.UI.Composition;
@@ -42,6 +44,8 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
     private readonly Lazy<TransferSessionRegistry> _transferSessionRegistry;
     private readonly Lazy<IRemoteToRemoteTransferService> _remoteToRemoteTransferService;
     private readonly Lazy<TransferQueue> _transferQueue;
+    private readonly Lazy<RemoteFileEditSyncService> _remoteFileEditSyncService;
+    private Func<DirectTransferSecurityWarning, Task<bool>>? _directTransferConfirmer;
     private readonly CancellationTokenSource _rootCts = new();
     private int _disposed;
     private int _openSshStarted;
@@ -49,10 +53,10 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
     public AppCompositionRoot(AppCompositionOptions? options = null)
     {
         Options = options ?? new AppCompositionOptions();
-
         PathResolver = CreatePathResolver(Options);
         Paths = PathResolver.Resolve();
         ScrollbackDirectory = Path.Combine(Paths.TempDirectory, "scrollback");
+        TempEditDirectory = Path.Combine(Paths.TempDirectory, "temp-edit");
         Directory.CreateDirectory(Paths.ConfigDirectory);
 
         AclProtector = Options.AclProtector ?? (OperatingSystem.IsWindows() ? new WindowsUserOnlyAclProtector() : null);
@@ -71,24 +75,17 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
         SystemLockMonitor = CreateSystemLockMonitor(Options, out _ownsSystemLockMonitor);
         VaultService = CreateVaultService(Options);
 
-        WindowsCredentialProvider = new WindowsCredentialSecretProvider(Options.WindowsCredentialStore);
-        CliHookProvider = new CliHookSecretProvider(
-            Options.CliSecretOptions ?? new CliSecretProviderOptions([], IsEnabled: false));
-        KeePassProvider = CreateKeePassProvider(Options);
-        SecretRedactor = new SecretRedactor();
-        SecretResolver = BuildSecretResolver();
-        PolicyService = Options.PolicyService ?? new PolicyService(Paths.BaseDirectory);
-        SessionLoggerFactory = Options.SessionLoggerFactory ?? new SessionLoggerFactory(SecretRedactor, PolicyService, AclProtector);
-
-        _localTrustStore = new LocalTrustProxyCommandStore(PathResolver);
+        (WindowsCredentialProvider, CliHookProvider, KeePassProvider, SecretRedactor, SecretResolver, PolicyService, SessionLoggerFactory) =
+            CreateSecurityAndLoggingServices();
+        (_localTrustStore, SessionImportService, OpenSshConfigParser, OpenSshConfigWatcher) =
+            CreateSessionImportAndOpenSshServices();
         ProxyCommandTrustStore = _localTrustStore;
-        SessionImportService = new SessionImportService();
-        OpenSshConfigParser = new OpenSshConfigParser(ProxyCommandTrustStore);
-        OpenSshConfigWatcher = new OpenSshConfigWatcher(OpenSshConfigParser, Options.OpenSshConfigPath);
 
         LocalShellDetector = Options.ShellDetector ?? new WindowsLocalShellDetector();
         PtySessionFactory = Options.PtySessionFactory ?? new ConPtySessionFactory();
-        (_sshKeyService, _builtInVaultSshAgent, _sshAgentBridge, _transferSessionRegistry, _remoteToRemoteTransferService, _transferQueue) =
+        ExternalEditorLauncher = Options.ExternalEditorLauncher ?? new ProcessExternalEditorLauncher(TempEditDirectory);
+        _directTransferConfirmer = Options.DirectTransferConfirmer;
+        (_sshKeyService, _builtInVaultSshAgent, _sshAgentBridge, _transferSessionRegistry, _remoteToRemoteTransferService, _transferQueue, _remoteFileEditSyncService) =
             CreateLazySshAndTransferServices();
         SshConnectionPool = new SshConnectionPool(ProxyCommandTrustStore, sshAgentProvider: () => SshAgent);
         SshTransportFactory = Options.SshTransportFactory ?? new SshNetTransportFactory(SshConnectionPool);
@@ -104,6 +101,12 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
     public bool IsPortableMode => Paths.IsPortable;
 
     public string ScrollbackDirectory { get; }
+
+    public string TempEditDirectory { get; }
+
+    public IExternalEditorLauncher ExternalEditorLauncher { get; }
+
+    public RemoteFileEditSyncService RemoteFileEditSyncService => _remoteFileEditSyncService.Value;
 
     public IUserOnlyPathAclProtector? AclProtector { get; }
 
@@ -167,6 +170,9 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
 
     public WorkspaceWindowCoordinator WindowCoordinator { get; }
 
+    public void SetDirectTransferConfirmer(Func<DirectTransferSecurityWarning, Task<bool>>? confirmer) =>
+        Volatile.Write(ref _directTransferConfirmer, confirmer);
+
     public MainWindowViewModel CreateMainWindowViewModel()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -176,7 +182,11 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
             SearchService,
             OpenSshConfigWatcher,
             VaultService);
-        return new MainWindowViewModel(sessionTree);
+        var sftpBrowser = new SftpBrowserViewModel(TransferQueue);
+        return new MainWindowViewModel(sessionTree, sftpBrowser)
+        {
+            AutoOpenSftpOnSshConnect = Options.AutoOpenSftpOnSshConnect,
+        };
     }
 
     public VaultModalViewModel CreateVaultModalViewModel()

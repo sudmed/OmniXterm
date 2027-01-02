@@ -4,11 +4,16 @@ namespace OmniXterm.Protocols.Ssh.Transfers;
 
 internal sealed class TransferJob
 {
-    public TransferJob(string transferId, TransferRequest request, TimeProvider timeProvider)
+    public TransferJob(
+        string transferId,
+        TransferRequest request,
+        TimeProvider timeProvider,
+        Func<DirectTransferSecurityWarning, Task<bool>>? directTransferConfirmerOverride = null)
     {
         TransferId = transferId;
         Request = request;
         ResolvedDestinationPath = request.DestinationPath;
+        DirectTransferConfirmerOverride = directTransferConfirmerOverride;
         SpeedTracker = new TransferSpeedTracker(timeProvider);
         TerminalTcs = CreateTerminalTcs();
     }
@@ -18,6 +23,8 @@ internal sealed class TransferJob
     public string TransferId { get; }
 
     public TransferRequest Request { get; }
+
+    public Func<DirectTransferSecurityWarning, Task<bool>>? DirectTransferConfirmerOverride { get; }
 
     public string ResolvedDestinationPath { get; set; }
 

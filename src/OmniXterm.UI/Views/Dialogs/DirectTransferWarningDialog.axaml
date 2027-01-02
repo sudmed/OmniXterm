@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Sftp"
+        x:Class="OmniXterm.UI.Views.Dialogs.DirectTransferWarningDialog"
+        x:DataType="vm:DirectTransferWarningViewModel"
+        Classes="desktop-dialog"
+        Title="{Binding DialogTitle}"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16,14,16,14" Spacing="12">
+    <Border Background="#3B1518"
+            BorderBrush="#F85149"
+            BorderThickness="1"
+            CornerRadius="3"
+            Padding="10,8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Direct Host-to-Host SCP Security Warning"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Foreground="#FFD8D6" />
+        <TextBlock Text="{Binding WarningMessage}"
+                   FontSize="12"
+                   Foreground="#F2CCCB"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Border Background="#161B22"
+            BorderBrush="#30363D"
+            BorderThickness="1"
+            CornerRadius="3"
+            Padding="10,8">
+      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="85,*" RowSpacing="4" ColumnSpacing="8">
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="Source:" FontSize="11" Foreground="#8B949E" />
+        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SourceSummary}" FontSize="11" FontFamily="Cascadia Code, Consolas, Courier New" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="Destination:" FontSize="11" Foreground="#8B949E" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DestinationSummary}" FontSize="11" FontFamily="Cascadia Code, Consolas, Courier New" TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </Border>
+
+    <Border Height="1" Background="#30363D" />
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button x:Name="CancelDirectButton"
+              AutomationProperties.AutomationId="DirectTransferCancelButton"
+              Content="Cancel (Use Client-Relay)"
+              IsCancel="True"
+              IsDefault="True"
+              Click="OnCancelClick" />
+      <Button x:Name="ConfirmDirectButton"
+              AutomationProperties.AutomationId="DirectTransferConfirmButton"
+              Classes="danger"
+              Content="Allow Direct Transfer"
+              Click="OnConfirmClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

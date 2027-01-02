@@ -156,9 +156,9 @@ public sealed class M2UxOverhaulUiTests
             SessionTreeViewModel tree = Assert.IsType<SessionTreeViewModel>(mainVm.SessionTree);
             await tree.LoadAsync();
 
-            // Activity rail buttons exist; SFTP is an inactive ready M3 slot
+            // Activity rail buttons exist; SFTP is active in Milestone 3
             Button sftpBtn = Assert.IsType<Button>(window.FindControl<Button>("ActivitySftpButton"));
-            Assert.False(sftpBtn.IsEnabled);
+            Assert.True(sftpBtn.IsEnabled);
 
             SessionFolder folder = await tree.CreateFolderAsync("Production", null, "#D32F2F", new SessionOverrides(Tags: ["prod"]));
             var session = new SessionDefinition("s-web-01", folder.Id, "web-01", ProtocolType.Ssh, "10.0.0.15", 22);

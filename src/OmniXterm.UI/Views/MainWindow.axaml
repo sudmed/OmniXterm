@@ -5,6 +5,7 @@
         xmlns:layout="using:OmniXterm.UI.Controls.Layout"
         xmlns:views="using:OmniXterm.UI.Views"
         xmlns:sessions="using:OmniXterm.UI.Views.SessionTree"
+        xmlns:sftp="using:OmniXterm.UI.Views.Sftp"
         x:Class="OmniXterm.UI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -79,9 +80,10 @@
               </Button>
               <Button x:Name="ActivitySftpButton"
                       Classes="activity-rail-btn"
+                      Classes.active="{Binding IsSftpActivityActive}"
                       AutomationProperties.AutomationId="ActivitySftpButton"
-                      IsEnabled="False"
-                      ToolTip.Tip="SFTP Browser (Available in Milestone 3)">
+                      ToolTip.Tip="SFTP File Browser"
+                      Click="OnActivitySftpClick">
                 <PathIcon Data="{x:Static icons:VectorIcons.SftpTransfer}"
                           Width="15"
                           Height="15" />
@@ -121,10 +123,20 @@
           </Grid>
         </Border>
 
-        <!-- Full-height Session Tree (no stacked toolbars, no bottom card panel) -->
-        <sessions:SessionTreeView x:Name="SessionTreeControl"
-                                  Grid.Column="1"
-                                  DataContext="{Binding SessionTree}" />
+        <!-- Compact Sidebar Panel Host: Sessions Tree OR SFTP File Browser -->
+        <Grid Grid.Column="1">
+          <Grid x:Name="SessionTreeContainer"
+                IsVisible="{Binding IsSessionTreeVisible}">
+            <sessions:SessionTreeView x:Name="SessionTreeControl"
+                                      DataContext="{Binding SessionTree}" />
+          </Grid>
+          <Grid x:Name="SftpSidebarContainer"
+                IsVisible="{Binding IsSftpPanelActive}">
+            <sftp:SftpSidebarView x:Name="SftpSidebarControl"
+                                  AutomationProperties.AutomationId="SftpSidebarView"
+                                  DataContext="{Binding SftpBrowser}" />
+          </Grid>
+        </Grid>
       </Grid>
     </Border>
 

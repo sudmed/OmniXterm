@@ -57,6 +57,63 @@ public sealed partial class TerminalSessionController
         return pipe is not null ? pipe.FlushAsync(ct) : Task.CompletedTask;
     }
 
+    public string? TryReadLastNonEmptyViewportLine()
+    {
+        lock (_bufferGate)
+        {
+            if (Volatile.Read(ref _disposed) != 0 || _screenBuffer.Rows <= 0)
+            {
+                return null;
+            }
+
+            int cursorRow = Math.Clamp(_screenBuffer.CursorY, 0, _screenBuffer.Rows - 1);
+            for (int row = cursorRow; row >= Math.Max(0, cursorRow - 1); row--)
+            {
+                string line = ReadViewportRowTrimmed(_screenBuffer.GetViewportRowSpan(row));
+                if (line.Length > 0)
+                {
+                    return line;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    private static string ReadViewportRowTrimmed(ReadOnlySpan<TerminalCell> cells)
+    {
+        int end = cells.Length - 1;
+        while (end >= 0 && (cells[end].Rune == 0 || cells[end].Rune == ' '))
+        {
+            end--;
+        }
+
+        if (end < 0)
+        {
+            return string.Empty;
+        }
+
+        var sb = new System.Text.StringBuilder(end + 1);
+        for (int i = 0; i <= end; i++)
+        {
+            int rune = cells[i].Rune;
+            if (rune == 0)
+            {
+                sb.Append(' ');
+            }
+            else if (rune <= 0xFFFF)
+            {
+                sb.Append((char)rune);
+            }
+            else if (System.Text.Rune.TryCreate(rune, out System.Text.Rune scalar))
+            {
+                sb.Append(scalar.ToString());
+            }
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
     private void OnPtyDataReceived(ReadOnlyMemory<byte> chunk)
     {
         if (Volatile.Read(ref _disposed) != 0 || chunk.IsEmpty)

@@ -51,6 +51,14 @@ public sealed record AppCompositionOptions
 
     public int MaxConcurrentTransfers { get; init; } = 2;
 
+    public bool AutoOpenSftpOnSshConnect { get; init; } = true;
+
+    public string? ExternalEditorPath { get; init; }
+
+    public OmniXterm.UI.ViewModels.Sftp.IExternalEditorLauncher? ExternalEditorLauncher { get; init; }
+
+    public Func<DirectTransferSecurityWarning, Task<bool>>? DirectTransferConfirmer { get; init; }
+
     public ISshKeyService? SshKeyService { get; init; }
 
     public ISshAgent? SshAgent { get; init; }

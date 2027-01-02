@@ -1,0 +1,319 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OmniXterm.UI.ViewModels.Sftp"
+             xmlns:icons="using:OmniXterm.UI.Icons"
+             xmlns:sftp="using:OmniXterm.UI.Views.Sftp"
+             x:Class="OmniXterm.UI.Views.Sftp.SftpSidebarView"
+             x:DataType="vm:SftpBrowserViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.sftp-tool-btn">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#C8C8C8" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.sftp-tool-btn:pointerover">
+      <Setter Property="Background" Value="#33373A" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.sftp-tool-btn.toggled">
+      <Setter Property="Background" Value="#094771" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.sftp-tool-btn:disabled">
+      <Setter Property="Opacity" Value="0.38" />
+    </Style>
+    <Style Selector="ListBox#SftpFileListBox ListBoxItem">
+      <Setter Property="Padding" Value="4,0,4,0" />
+      <Setter Property="MinHeight" Value="21" />
+      <Setter Property="Height" Value="21" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#SftpFileListBox ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2A2D2E" />
+    </Style>
+    <Style Selector="ListBox#SftpFileListBox ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#094771" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto">
+    <!-- Row 0: Compact Icon Toolbar -->
+    <Border Grid.Row="0"
+            Background="#222325"
+            BorderBrush="#323234"
+            BorderThickness="0,0,0,1"
+            Padding="3,2">
+      <WrapPanel Orientation="Horizontal" ItemHeight="22">
+        <Button x:Name="SftpUpButton"
+                Classes="sftp-tool-btn"
+                AutomationProperties.AutomationId="SftpUpButton"
+                IsEnabled="{Binding IsBoundToSshSession}"
+                ToolTip.Tip="Parent Directory"
+                Click="OnUpClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.ArrowUp}" Width="12" Height="12" />
+        </Button>
+        <Button x:Name="SftpRefreshButton"
+                Classes="sftp-tool-btn"
+                AutomationProperties.AutomationId="SftpRefreshButton"
+                IsEnabled="{Binding IsBoundToSshSession}"
+                ToolTip.Tip="Refresh"
+                Click="OnRefreshClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.Refresh}" Width="12" Height="12" />
+        </Button>
+        <Button x:Name="SftpUploadButton"
+                Classes="sftp-tool-btn"
+                AutomationProperties.AutomationId="SftpUploadButton"
+                IsEnabled="{Binding IsBoundToSshSession}"
+                ToolTip.Tip="Upload Files..."
+                Click="OnUploadClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.Upload}" Width="12" Height="12" />
+        </Button>
+        <Button x:Name="SftpDownloadButton"
+                Classes="sftp-tool-btn"
+                AutomationProperties.AutomationId="SftpDownloadButton"
+                IsEnabled="{Binding HasSelectedEntry}"
+                ToolTip.Tip="Download Selected..."
+                Click="OnDownloadClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.Download}" Width="12" Height="12" />
+        </Button>
+        <Button x:Name="SftpNewFolderButton"
+                Classes="sftp-tool-btn"
+                AutomationProperties.AutomationId="SftpNewFolderButton"
+                IsEnabled="{Binding IsBoundToSshSession}"
+                ToolTip.Tip="New Folder"
+                Click="OnNewFolderClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.FolderPlus}" Width="13" Height="13" />
+        </Button>
+        <Button x:Name="SftpNewFileButton"
+                Classes="sftp-tool-btn"
+                AutomationProperties.AutomationId="SftpNewFileButton"
+                IsEnabled="{Binding IsBoundToSshSession}"
+                ToolTip.Tip="New File"
+                Click="OnNewFileClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.FilePlus}" Width="12" Height="12" />
+        </Button>
+        <Button x:Name="SftpDeleteButton"
+                Classes="sftp-tool-btn"
+                AutomationProperties.AutomationId="SftpDeleteButton"
+                IsEnabled="{Binding HasSelectedEntry}"
+                ToolTip.Tip="Delete Selected"
+                Click="OnDeleteClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.TrashDelete}" Width="12" Height="12" />
+        </Button>
+        <Button x:Name="SftpPermissionsButton"
+                Classes="sftp-tool-btn"
+                AutomationProperties.AutomationId="SftpPermissionsButton"
+                IsEnabled="{Binding HasSelectedEntry}"
+                ToolTip.Tip="Permissions (chmod/chown)"
+                Click="OnPermissionsClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.ShieldOutline}" Width="12" Height="12" />
+        </Button>
+        <Button x:Name="SftpCommanderButton"
+                Classes="sftp-tool-btn"
+                AutomationProperties.AutomationId="SftpCommanderButton"
+                ToolTip.Tip="2-Panel Commander"
+                Click="OnCommanderClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.SplitColumns}" Width="13" Height="13" />
+        </Button>
+        <Button x:Name="SftpHiddenToggleButton"
+                Classes="sftp-tool-btn"
+                Classes.toggled="{Binding ShowHiddenFiles}"
+                AutomationProperties.AutomationId="SftpHiddenToggleButton"
+                ToolTip.Tip="Show Hidden Files"
+                Click="OnToggleHiddenClick">
+          <PathIcon Data="{x:Static icons:VectorIcons.EyeOpen}" Width="12" Height="12" />
+        </Button>
+      </WrapPanel>
+    </Border>
+
+    <!-- Row 1: Editable POSIX Path Bar -->
+    <Grid Grid.Row="1" Margin="4,4,4,2">
+      <TextBox x:Name="SftpPathTextBox"
+               AutomationProperties.AutomationId="SftpPathTextBox"
+               Text="{Binding EditablePath}"
+               IsEnabled="{Binding IsBoundToSshSession}"
+               Watermark="/path/on/server"
+               FontSize="12"
+               Height="24"
+               MinHeight="24"
+               Padding="6,2"
+               VerticalContentAlignment="Center"
+               Background="#1E1E1E"
+               BorderBrush="#3C3C3C"
+               KeyDown="OnPathTextBoxKeyDown" />
+    </Grid>
+
+    <!-- Row 2: Inline Filter / Remote Search -->
+    <Grid Grid.Row="2" Margin="4,0,4,3">
+      <TextBox x:Name="SftpFilterTextBox"
+               AutomationProperties.AutomationId="SftpFilterTextBox"
+               Text="{Binding FilterText}"
+               IsEnabled="{Binding IsBoundToSshSession}"
+               Watermark="Filter (Enter = recursive search)..."
+               FontSize="11"
+               Height="22"
+               MinHeight="22"
+               Padding="6,1,20,1"
+               VerticalContentAlignment="Center"
+               Background="#1B1B1C"
+               BorderBrush="#333333"
+               KeyDown="OnFilterTextBoxKeyDown" />
+      <Button x:Name="SftpClearFilterButton"
+              IsVisible="{Binding HasFilterText}"
+              Content="✕"
+              FontSize="9"
+              Width="18"
+              Height="18"
+              Padding="0"
+              Margin="0,0,2,0"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Center"
+              HorizontalContentAlignment="Center"
+              VerticalContentAlignment="Center"
+              Background="Transparent"
+              BorderThickness="0"
+              Foreground="#AAAAAA"
+              Click="OnClearFilterClick" />
+    </Grid>
+
+    <!-- Row 3: Compact 5-Column Header -->
+    <Border Grid.Row="3"
+            IsVisible="{Binding IsBoundToSshSession}"
+            Background="#202022"
+            BorderBrush="#323234"
+            BorderThickness="0,1,0,1"
+            Padding="6,2">
+      <Grid ColumnDefinitions="*,44,82,60,48" ColumnSpacing="4">
+        <TextBlock Grid.Column="0" Text="Name" FontSize="10" Foreground="#9DA5B4" />
+        <TextBlock Grid.Column="1" Text="Size" FontSize="10" Foreground="#9DA5B4" HorizontalAlignment="Right" />
+        <TextBlock Grid.Column="2" Text="Modified" FontSize="10" Foreground="#9DA5B4" HorizontalAlignment="Right" />
+        <TextBlock Grid.Column="3" Text="Perm" FontSize="10" Foreground="#9DA5B4" HorizontalAlignment="Right" />
+        <TextBlock Grid.Column="4" Text="Owner" FontSize="10" Foreground="#9DA5B4" HorizontalAlignment="Right" />
+      </Grid>
+    </Border>
+
+    <!-- Row 4: Ultra-dense 21px Virtualized File List + Drop Zone -->
+    <Grid Grid.Row="4"
+          x:Name="SftpDropZone"
+          DragDrop.AllowDrop="True">
+      <ListBox x:Name="SftpFileListBox"
+               AutomationProperties.AutomationId="SftpFileListBox"
+               IsVisible="{Binding IsBoundToSshSession}"
+               ItemsSource="{Binding VisibleEntries}"
+               SelectedItem="{Binding SelectedEntry}"
+               Background="Transparent"
+               BorderThickness="0"
+               ScrollViewer.HorizontalScrollBarVisibility="Auto"
+               DoubleTapped="OnFileListDoubleTapped"
+               ContextRequested="OnFileListContextRequested">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SftpFileItemViewModel">
+            <Grid ColumnDefinitions="Auto,*,44,82,60,48"
+                  ColumnSpacing="4"
+                  MinWidth="320"
+                  Height="21"
+                  VerticalAlignment="Center"
+                  ToolTip.Tip="{Binding FullPath}">
+              <PathIcon Grid.Column="0"
+                        Data="{Binding IconGeometry}"
+                        Foreground="{Binding IconBrush}"
+                        Width="14"
+                        Height="14"
+                        Margin="0,0,2,0"
+                        VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1"
+                         Text="{Binding DisplayName}"
+                         FontSize="12"
+                         Foreground="#E4E4E4"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2"
+                         Text="{Binding SizeDisplay}"
+                         FontSize="10"
+                         Foreground="#9DA5B4"
+                         HorizontalAlignment="Right"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3"
+                         Text="{Binding ModifiedDisplay}"
+                         FontSize="9"
+                         Foreground="#8B949E"
+                         HorizontalAlignment="Right"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="4"
+                         Text="{Binding PermissionsDisplay}"
+                         FontSize="9"
+                         FontFamily="Cascadia Code, Consolas, Courier New"
+                         Foreground="#7D8590"
+                         HorizontalAlignment="Right"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="5"
+                         Text="{Binding OwnerDisplay}"
+                         FontSize="9"
+                         Foreground="#8B949E"
+                         HorizontalAlignment="Right"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Empty / Local-Shell Hint State -->
+      <StackPanel IsVisible="{Binding IsEmptyStateVisible}"
+                  Margin="10,16"
+                  Spacing="6"
+                  VerticalAlignment="Top">
+        <TextBlock Text="SFTP File Browser"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Foreground="#C9D1D9" />
+        <TextBlock Text="{Binding StatusMessage}"
+                   FontSize="11"
+                   Foreground="#8E8E93"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Row 5: Bottom Follow Terminal Folder + Status Strip -->
+    <Border Grid.Row="5"
+            Background="#202022"
+            BorderBrush="#323234"
+            BorderThickness="0,1,0,0"
+            Padding="6,3">
+      <StackPanel Spacing="2">
+        <CheckBox x:Name="SftpFollowTerminalCheckBox"
+                  AutomationProperties.AutomationId="SftpFollowTerminalCheckBox"
+                  IsChecked="{Binding FollowTerminalFolder}"
+                  Content="Follow terminal folder"
+                  FontSize="11"
+                  MinHeight="20"
+                  Padding="5,0,0,0"
+                  Foreground="#C9D1D9" />
+        <TextBlock x:Name="SftpStatusTextBlock"
+                   AutomationProperties.AutomationId="SftpStatusTextBlock"
+                   Text="{Binding StatusMessage}"
+                   FontSize="10"
+                   Foreground="#8E8E93"
+                   TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Border>
+
+    <!-- Row 6: Compact Bottom Transfer Progress Strip -->
+    <sftp:TransferQueueStripView x:Name="SftpTransferStrip"
+                                 Grid.Row="6"
+                                 AutomationProperties.AutomationId="SftpTransferStrip"
+                                 DataContext="{Binding TransferStrip}" />
+  </Grid>
+</UserControl>

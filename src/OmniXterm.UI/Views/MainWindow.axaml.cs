@@ -123,6 +123,7 @@ public sealed partial class MainWindow : Window
             hasPtyFactoryOverride);
         WireWorkspaceEvents();
         WireSessionTreeEvents();
+        WireSftpEvents();
         InitializeSidebarShells();
         _lastActiveTerminalHost = InitializeInitialWorkspaceTab(initialTab);
         _coordinator.RegisterWindow(this);
@@ -248,6 +249,7 @@ public sealed partial class MainWindow : Window
             WorkspaceHost.HasActiveSessionLoggers ||
             WorkspaceHost.HasPendingSessionStarts ||
             HasPendingSshLaunches ||
+            HasActiveSshBindings ||
             (_shellStartTask is not null && !_shellStartTask.IsCompleted) ||
             (_sessionsInitTask is not null && !_sessionsInitTask.IsCompleted);
 
@@ -262,6 +264,7 @@ public sealed partial class MainWindow : Window
         _isShutdownComplete = true;
         UnwireWorkspaceEvents();
         UnwireSessionTreeEvents();
+        UnwireSftpEvents();
         WorkspaceHost.DisposeSyncResources();
         DisposeViewModel();
         _lifetimeCts.Dispose();
@@ -302,6 +305,7 @@ public sealed partial class MainWindow : Window
     {
         UnwireWorkspaceEvents();
         UnwireSessionTreeEvents();
+        UnwireSftpEvents();
         try
         {
             if (_shellStartTask is not null)
@@ -310,6 +314,7 @@ public sealed partial class MainWindow : Window
             }
 
             await WaitForPendingSshLaunchesAsync().ConfigureAwait(true);
+            await DisposeAllSftpBindingsAsync().ConfigureAwait(true);
             await WorkspaceHost.DisposeAsync().ConfigureAwait(true);
 
             if (_sessionsInitTask is not null)

@@ -358,8 +358,8 @@
         "Supports Drag-and-Drop (Windows Explorer <-> remote and remote <-> remote) and 2-panel MC-style view",
         "Edits remote files in built-in or external editor with current-user NTFS ACL temp dir, FileSystemWatcher atomic upload, .bak option, and clean dispose"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 2
     },
     {
       "id": "M3-05",

@@ -1,0 +1,112 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Sftp"
+        xmlns:sftp="using:OmniXterm.UI.Views.Sftp"
+        x:Class="OmniXterm.UI.Views.Dialogs.SftpCommanderWindow"
+        x:DataType="vm:SftpCommanderViewModel"
+        Classes="desktop-dialog"
+        Title="OmniXterm — 2-Panel SFTP Commander"
+        Width="1020"
+        Height="640"
+        MinWidth="760"
+        MinHeight="460"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto,Auto,Auto">
+    <!-- Top Commander Toolbar -->
+    <Border Grid.Row="0"
+            Background="#161B22"
+            BorderBrush="#30363D"
+            BorderThickness="0,0,0,1"
+            Padding="10,6">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <TextBlock Grid.Column="0"
+                   Text="2-Panel File Commander"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Foreground="#E6EDF3"
+                   VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1"
+                   Text="{Binding RemoteModeDescription}"
+                   FontSize="11"
+                   Foreground="#8B949E"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+        <CheckBox x:Name="DirectHostModeCheckBox"
+                  Grid.Column="2"
+                  AutomationProperties.AutomationId="CommanderDirectModeCheckBox"
+                  IsChecked="{Binding IsDirectHostToHostMode}"
+                  Content="Direct Host-to-Host SCP (opt-in)"
+                  VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- Dual Side-by-Side Panes -->
+    <Grid Grid.Row="1"
+          ColumnDefinitions="*,8,*"
+          Margin="8,8,8,6">
+      <sftp:SftpCommanderPaneView x:Name="LeftPaneView"
+                                  Grid.Column="0"
+                                  AutomationProperties.AutomationId="CommanderLeftPane"
+                                  DataContext="{Binding LeftPane}" />
+      <sftp:SftpCommanderPaneView x:Name="RightPaneView"
+                                  Grid.Column="2"
+                                  AutomationProperties.AutomationId="CommanderRightPane"
+                                  DataContext="{Binding RightPane}" />
+    </Grid>
+
+    <!-- MC-Style Function Key Action Bar -->
+    <Border Grid.Row="2"
+            Background="#161B22"
+            BorderBrush="#30363D"
+            BorderThickness="0,1,0,0"
+            Padding="8,5">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="6">
+        <Button x:Name="CopyButton"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="CommanderCopyButton"
+                Classes="primary"
+                Content="F5 Copy"
+                MinWidth="84"
+                Click="OnCopyClick" />
+        <Button x:Name="MoveButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="CommanderMoveButton"
+                Content="F6 Move"
+                MinWidth="84"
+                Click="OnMoveClick" />
+        <Button x:Name="MkdirButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="CommanderMkdirButton"
+                Content="F7 Mkdir"
+                MinWidth="84"
+                Click="OnMkdirClick" />
+        <Button x:Name="DeleteButton"
+                Grid.Column="3"
+                AutomationProperties.AutomationId="CommanderDeleteButton"
+                Classes="danger"
+                Content="F8 Delete"
+                MinWidth="84"
+                Click="OnDeleteClick" />
+        <Button x:Name="SwitchPaneButton"
+                Grid.Column="4"
+                Content="Tab Switch"
+                MinWidth="84"
+                Click="OnSwitchPaneClick" />
+        <TextBlock x:Name="CommanderStatusText"
+                   Grid.Column="5"
+                   AutomationProperties.AutomationId="CommanderStatusText"
+                   Text="{Binding StatusMessage}"
+                   FontSize="11"
+                   Foreground="#9DA5B4"
+                   VerticalAlignment="Center"
+                   HorizontalAlignment="Right"
+                   TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </Border>
+
+    <!-- Shared Transfer Progress Strip -->
+    <sftp:TransferQueueStripView x:Name="CommanderTransferStrip"
+                                 Grid.Row="3"
+                                 DataContext="{Binding TransferStrip}" />
+  </Grid>
+</Window>

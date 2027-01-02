@@ -97,11 +97,13 @@ public sealed partial class MainWindow
             transport.ConnectionStateChanged += (connected, reason) =>
                 OnSshTransportStateChanged(effective.Name, guardPrefix, endpoint, connected, reason);
 
-            await host.SessionController.AttachAndStartAsync(transport, ct).ConfigureAwait(true);
+            ISshTransport attachedTransport = transport;
+            await host.SessionController.AttachAndStartAsync(attachedTransport, ct).ConfigureAwait(true);
             transport = null; // Ownership transferred to TerminalSessionController.
 
             host.TerminalControl.Focus();
             SetStatus($"{guardPrefix}Connected SSH '{effective.Name}' ({endpoint}).");
+            await RegisterConnectedSshSessionAsync(host, attachedTransport, effective).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {

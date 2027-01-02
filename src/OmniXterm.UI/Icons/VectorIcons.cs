@@ -80,6 +80,42 @@ public static class VectorIcons
     public static StreamGeometry EyeClosed { get; } = StreamGeometry.Parse(
         "M2,2.8 L13.2,14 L14.2,13 L3,1.8 Z M8,4.2 C10.5,4.2 12.6,5.6 14,8 C13.3,9.2 12.3,10.2 11.2,10.9 L9.8,9.5 C10.2,9 10.4,8.5 10.4,8 C10.4,6.7 9.3,5.6 8,5.6 C7.5,5.6 7,5.8 6.5,6.2 L5.1,4.8 C6,4.4 7,4.2 8,4.2 Z M2,8 C2.7,6.7 3.7,5.8 4.8,5.1 L6.2,6.5 C5.8,7 5.6,7.5 5.6,8 C5.6,9.3 6.7,10.4 8,10.4 C8.5,10.4 9,10.2 9.5,9.8 L10.9,11.2 C10,11.6 9,11.8 8,11.8 C5.5,11.8 3.4,10.4 2,8 Z");
 
+    public static StreamGeometry FileDocument { get; } = StreamGeometry.Parse(
+        "M3,1.5 L10,1.5 L13.5,5 L13.5,14.5 L3,14.5 Z M9.5,2.5 L9.5,5.5 L12.5,5.5 Z M4.5,7.5 L11.5,7.5 L11.5,8.7 L4.5,8.7 Z M4.5,10.5 L10,10.5 L10,11.7 L4.5,11.7 Z");
+
+    public static StreamGeometry FileSymlink { get; } = StreamGeometry.Parse(
+        "M3,1.5 L10,1.5 L13.5,5 L13.5,14.5 L3,14.5 Z M6.5,11.8 L10.8,7.5 L8.2,7.5 L8.2,6.3 L12.2,6.3 L12.2,10.3 L11,10.3 L11,8.5 L7.4,12.1 Z");
+
+    public static StreamGeometry ArrowUp { get; } = StreamGeometry.Parse(
+        "M8,2.2 L13.2,7.4 L12.1,8.5 L8.8,5.2 L8.8,13.8 L7.2,13.8 L7.2,5.2 L3.9,8.5 L2.8,7.4 Z");
+
+    public static StreamGeometry Refresh { get; } = StreamGeometry.Parse(
+        "M13.2,8 A5.2,5.2 0 1 1 11.4,4.1 L13.2,2.3 L13.2,6.5 L9,6.5 L10.4,5.1 A3.7,3.7 0 1 0 11.7,8 Z");
+
+    public static StreamGeometry Upload { get; } = StreamGeometry.Parse(
+        "M8,2 L12.5,6.5 L11.4,7.6 L8.8,5 L8.8,11 L7.2,11 L7.2,5 L4.6,7.6 L3.5,6.5 Z M2.5,12 L13.5,12 L13.5,13.8 L2.5,13.8 Z");
+
+    public static StreamGeometry Download { get; } = StreamGeometry.Parse(
+        "M7.2,2 L8.8,2 L8.8,8 L11.4,5.4 L12.5,6.5 L8,11 L3.5,6.5 L4.6,5.4 L7.2,8 Z M2.5,12 L13.5,12 L13.5,13.8 L2.5,13.8 Z");
+
+    public static StreamGeometry FolderPlus { get; } = StreamGeometry.Parse(
+        "M1.5,3.5 C1.5,2.7 2.2,2 3,2 L6.3,2 L7.8,3.6 L13,3.6 C13.8,3.6 14.5,4.3 14.5,5.1 L14.5,12.5 C14.5,13.3 13.8,14 13,14 L3,14 C2.2,14 1.5,13.3 1.5,12.5 Z M7.3,6.2 L8.7,6.2 L8.7,8.3 L10.8,8.3 L10.8,9.7 L8.7,9.7 L8.7,11.8 L7.3,11.8 L7.3,9.7 L5.2,9.7 L5.2,8.3 L7.3,8.3 Z");
+
+    public static StreamGeometry FilePlus { get; } = StreamGeometry.Parse(
+        "M3,1.5 L9.5,1.5 L13,5 L13,14.5 L3,14.5 Z M7.3,6.5 L8.7,6.5 L8.7,8.5 L10.7,8.5 L10.7,9.9 L8.7,9.9 L8.7,11.9 L7.3,11.9 L7.3,9.9 L5.3,9.9 L5.3,8.5 L7.3,8.5 Z");
+
+    public static StreamGeometry SplitColumns { get; } = StreamGeometry.Parse(
+        "M1.5,2.5 L14.5,2.5 L14.5,13.5 L1.5,13.5 Z M3,4 L7.2,4 L7.2,12 L3,12 Z M8.8,4 L13,4 L13,12 L8.8,12 Z");
+
+    public static StreamGeometry PauseIcon { get; } = StreamGeometry.Parse(
+        "M4,3 L6.8,3 L6.8,13 L4,13 Z M9.2,3 L12,3 L12,13 L9.2,13 Z");
+
+    public static StreamGeometry PlayIcon { get; } = StreamGeometry.Parse(
+        "M4.5,2.8 L12.8,8 L4.5,13.2 Z");
+
+    public static StreamGeometry CloseX { get; } = StreamGeometry.Parse(
+        "M3.5,2.5 L8,7 L12.5,2.5 L13.5,3.5 L9,8 L13.5,12.5 L12.5,13.5 L8,9 L3.5,13.5 L2.5,12.5 L7,8 L2.5,3.5 Z");
+
     public static StreamGeometry GetProtocolIcon(ProtocolType protocol) => protocol switch
     {
         ProtocolType.Ssh or ProtocolType.Mosh => ProtocolSsh,

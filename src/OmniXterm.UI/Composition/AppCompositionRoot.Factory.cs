@@ -1,12 +1,17 @@
 using OmniXterm.Contracts.Config;
 using OmniXterm.Contracts.Protocols;
 using OmniXterm.Contracts.Security;
+using OmniXterm.Contracts.Sessions;
 using OmniXterm.Core.Config;
+using OmniXterm.Core.Import;
+using OmniXterm.Core.Logging;
 using OmniXterm.Core.Security;
+using OmniXterm.Core.Sessions.OpenSsh;
 using OmniXterm.Protocols.Local.Agent;
 using OmniXterm.Protocols.Local.Security;
 using OmniXterm.Protocols.Ssh.Agent;
 using OmniXterm.Protocols.Ssh.Keys;
+using OmniXterm.Protocols.Ssh.Sftp;
 using OmniXterm.Protocols.Ssh.Transfers;
 using OmniXterm.Terminal.Core.Scrollback;
 using OmniXterm.UI.Controls.Layout;
@@ -81,23 +86,50 @@ public sealed partial class AppCompositionRoot
 
         ScrollbackSecurityDefaults.SetDefaultSpillDirectory(ScrollbackDirectory);
         _ = ScrollbackOrphanCleaner.CleanupOrphanFiles(ScrollbackDirectory);
+        if (Directory.Exists(TempEditDirectory))
+        {
+            _ = new RemoteFileEditSyncService(TempEditDirectory, AclProtector).CleanupOrphanTempDirectories();
+        }
     }
 
-    private ISecretResolver BuildSecretResolver()
+    private (
+        ISecretProvider WindowsCredentialProvider,
+        ISecretProvider CliHookProvider,
+        IKeePassSecretProvider? KeePassProvider,
+        ISecretRedactor SecretRedactor,
+        ISecretResolver SecretResolver,
+        IPolicyService PolicyService,
+        ISessionLoggerFactory SessionLoggerFactory) CreateSecurityAndLoggingServices()
     {
-        var providers = new List<ISecretProvider>
-        {
-            VaultService,
-            WindowsCredentialProvider,
-            CliHookProvider,
-        };
+        var winCred = new WindowsCredentialSecretProvider(Options.WindowsCredentialStore);
+        var cliHook = new CliHookSecretProvider(
+            Options.CliSecretOptions ?? new CliSecretProviderOptions([], IsEnabled: false));
+        IKeePassSecretProvider? keePass = CreateKeePassProvider(Options);
+        var redactor = new SecretRedactor();
 
-        if (KeePassProvider is not null)
+        var providers = new List<ISecretProvider> { VaultService, winCred, cliHook };
+        if (keePass is not null)
         {
-            providers.Add(KeePassProvider);
+            providers.Add(keePass);
         }
 
-        return new SecretResolver(providers, SecretRedactor);
+        ISecretResolver resolver = new SecretResolver(providers, redactor);
+        IPolicyService policy = Options.PolicyService ?? new PolicyService(Paths.BaseDirectory);
+        ISessionLoggerFactory loggerFactory = Options.SessionLoggerFactory ?? new SessionLoggerFactory(redactor, policy, AclProtector);
+        return (winCred, cliHook, keePass, redactor, resolver, policy, loggerFactory);
+    }
+
+    private (
+        LocalTrustProxyCommandStore TrustStore,
+        ISessionImportService ImportService,
+        IOpenSshConfigParser OpenSshParser,
+        IOpenSshConfigWatcher OpenSshWatcher) CreateSessionImportAndOpenSshServices()
+    {
+        var trustStore = new LocalTrustProxyCommandStore(PathResolver);
+        var importService = new SessionImportService();
+        var openSshParser = new OpenSshConfigParser(trustStore);
+        var openSshWatcher = new OpenSshConfigWatcher(openSshParser, Options.OpenSshConfigPath);
+        return (trustStore, importService, openSshParser, openSshWatcher);
     }
 
     private MainWindow CreateTornOffWindow(MainWindow sourceWindow, WorkspaceTab detachedTab)
@@ -120,7 +152,8 @@ public sealed partial class AppCompositionRoot
         Lazy<CompositeSshAgent> AgentBridge,
         Lazy<TransferSessionRegistry> SessionRegistry,
         Lazy<IRemoteToRemoteTransferService> RemoteRelay,
-        Lazy<TransferQueue> Queue) CreateLazySshAndTransferServices()
+        Lazy<TransferQueue> Queue,
+        Lazy<RemoteFileEditSyncService> EditSyncService) CreateLazySshAndTransferServices()
     {
         var keyService = new Lazy<ISshKeyService>(() => Options.SshKeyService ?? new SshKeyService());
         var vaultAgent = new Lazy<BuiltInVaultSshAgent>(() => new BuiltInVaultSshAgent(VaultService));
@@ -131,9 +164,24 @@ public sealed partial class AppCompositionRoot
             registry.Value,
             relay.Value,
             Math.Max(1, Options.MaxConcurrentTransfers),
+            directTransferConfirmer: ConfirmDirectTransferAsync,
             timeProvider: Options.TimeProvider));
+        var editSync = new Lazy<RemoteFileEditSyncService>(CreateRemoteFileEditSyncService);
 
-        return (keyService, vaultAgent, agentBridge, registry, relay, queue);
+        return (keyService, vaultAgent, agentBridge, registry, relay, queue, editSync);
+    }
+
+    private RemoteFileEditSyncService CreateRemoteFileEditSyncService()
+    {
+        var service = new RemoteFileEditSyncService(TempEditDirectory, AclProtector);
+        _ = service.CleanupOrphanTempDirectories();
+        return service;
+    }
+
+    private Task<bool> ConfirmDirectTransferAsync(DirectTransferSecurityWarning warning)
+    {
+        Func<DirectTransferSecurityWarning, Task<bool>>? confirmer = Volatile.Read(ref _directTransferConfirmer);
+        return confirmer is not null ? confirmer(warning) : Task.FromResult(false);
     }
 
     private CompositeSshAgent CreateCompositeSshAgent()
@@ -156,6 +204,11 @@ public sealed partial class AppCompositionRoot
 
     private async ValueTask DisposeLazySshAgentsAsync()
     {
+        if (_remoteFileEditSyncService.IsValueCreated)
+        {
+            await _remoteFileEditSyncService.Value.DisposeAsync().ConfigureAwait(false);
+        }
+
         if (_transferQueue.IsValueCreated)
         {
             await _transferQueue.Value.DisposeAsync().ConfigureAwait(false);

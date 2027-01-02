@@ -11,23 +11,14 @@ public sealed partial class MainWindow
 {
     private void OnToggleSidebarClick(object? sender, RoutedEventArgs e) => ToggleSidebarCollapsed();
 
-    private void OnActivitySessionsClick(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainWindowViewModel { SessionTree: { } tree } vm)
-        {
-            tree.SetFilterMode(SessionTreeFilterMode.All);
-            vm.RefreshActivityRailState();
-        }
-    }
+    private void OnActivitySessionsClick(object? sender, RoutedEventArgs e) =>
+        ShowSessionsSidebarPanel(favoritesOnly: false);
 
-    private void OnActivityFavoritesClick(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainWindowViewModel { SessionTree: { } tree } vm)
-        {
-            tree.SetFilterMode(SessionTreeFilterMode.Favorites);
-            vm.RefreshActivityRailState();
-        }
-    }
+    private void OnActivityFavoritesClick(object? sender, RoutedEventArgs e) =>
+        ShowSessionsSidebarPanel(favoritesOnly: true);
+
+    private void OnActivitySftpClick(object? sender, RoutedEventArgs e) =>
+        ShowSftpSidebarPanel(expandIfCollapsed: true);
 
     private void OnActivityHomeClick(object? sender, RoutedEventArgs e) =>
         SetHomeViewVisible(!IsHomeViewVisible);

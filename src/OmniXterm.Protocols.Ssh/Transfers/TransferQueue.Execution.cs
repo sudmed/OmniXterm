@@ -174,24 +174,38 @@ public sealed partial class TransferQueue
             return;
         }
 
+        await ExecuteRemoteTransferModeAsync(job, sourceSession, destSession, destPath, resumeOffset, ct)
+            .ConfigureAwait(false);
+        SetJobCompletedBytes(job, sourceEntry.SizeBytes);
+    }
+
+    private Task ExecuteRemoteTransferModeAsync(
+        TransferJob job,
+        RegisteredTransferSession sourceSession,
+        RegisteredTransferSession destSession,
+        string destPath,
+        long resumeOffset,
+        CancellationToken ct)
+    {
         if (job.Request.RemoteMode == RemoteTransferMode.DirectHostToHost)
         {
-            await RunDirectHostToHostAsync(sourceSession, destSession, job.Request.SourcePath, destPath, ct)
-                .ConfigureAwait(false);
-        }
-        else
-        {
-            await _remoteTransferService.RelayFileAsync(
-                sourceSession.SftpClient,
+            return RunDirectHostToHostAsync(
+                sourceSession,
+                destSession,
                 job.Request.SourcePath,
-                destSession.SftpClient,
                 destPath,
-                resumeOffset,
-                CreateJobProgressReporter(job),
-                ct).ConfigureAwait(false);
+                job.DirectTransferConfirmerOverride ?? _directTransferConfirmer,
+                ct);
         }
 
-        SetJobCompletedBytes(job, sourceEntry.SizeBytes);
+        return _remoteTransferService.RelayFileAsync(
+            sourceSession.SftpClient,
+            job.Request.SourcePath,
+            destSession.SftpClient,
+            destPath,
+            resumeOffset,
+            CreateJobProgressReporter(job),
+            ct);
     }
 
     private async Task RunDirectHostToHostAsync(
@@ -199,6 +213,7 @@ public sealed partial class TransferQueue
         RegisteredTransferSession destSession,
         string sourcePath,
         string destPath,
+        Func<DirectTransferSecurityWarning, Task<bool>>? directTransferConfirmer,
         CancellationToken ct)
     {
         if (sourceSession.SshTransport is null || destSession.Endpoint is null)
@@ -214,7 +229,7 @@ public sealed partial class TransferQueue
             sourcePath,
             destSession.Endpoint,
             destPath,
-            _directTransferConfirmer,
+            directTransferConfirmer,
             timeout: null,
             ct).ConfigureAwait(false);
     }

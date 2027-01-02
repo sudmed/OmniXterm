@@ -1,0 +1,95 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Sftp"
+        x:Class="OmniXterm.UI.Views.Dialogs.RemoteFileEditorDialog"
+        x:DataType="vm:RemoteFileEditorViewModel"
+        Classes="desktop-dialog"
+        Title="{Binding DialogTitle}"
+        Width="760"
+        Height="540"
+        MinWidth="520"
+        MinHeight="340"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Compact Editor Header Bar -->
+    <Border Grid.Row="0"
+            Background="#161B22"
+            BorderBrush="#30363D"
+            BorderThickness="0,0,0,1"
+            Padding="10,6">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <TextBlock Text="{Binding RemotePath}"
+                     FontFamily="Cascadia Code, Consolas, Courier New"
+                     FontSize="12"
+                     Foreground="#E6EDF3"
+                     TextTrimming="CharacterEllipsis" />
+          <Border Background="#21262D"
+                  BorderBrush="#30363D"
+                  BorderThickness="1"
+                  CornerRadius="2"
+                  Padding="5,1">
+            <TextBlock Text="{Binding EncodingBadge}"
+                       FontSize="10"
+                       Foreground="#8B949E" />
+          </Border>
+        </StackPanel>
+
+        <CheckBox x:Name="CreateBackupCheckBox"
+                  Grid.Column="1"
+                  AutomationProperties.AutomationId="RemoteEditorBackupCheckBox"
+                  IsChecked="{Binding CreateBackupOnSave}"
+                  Content="Create .bak"
+                  VerticalAlignment="Center" />
+
+        <Button x:Name="SaveButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="RemoteEditorSaveButton"
+                Classes="primary"
+                Content="Save (Ctrl+S)"
+                IsEnabled="{Binding !IsSaving}"
+                MinWidth="96"
+                Click="OnSaveClick" />
+
+        <Button x:Name="CloseButton"
+                Grid.Column="3"
+                AutomationProperties.AutomationId="RemoteEditorCloseButton"
+                Content="Close"
+                MinWidth="68"
+                Click="OnCloseClick" />
+      </Grid>
+    </Border>
+
+    <!-- Monospace Text Surface -->
+    <TextBox x:Name="EditorTextBox"
+             Grid.Row="1"
+             AutomationProperties.AutomationId="RemoteEditorTextBox"
+             Text="{Binding Content}"
+             AcceptsReturn="True"
+             AcceptsTab="True"
+             TextWrapping="NoWrap"
+             FontFamily="Cascadia Code, Consolas, Courier New"
+             FontSize="12"
+             Background="#1E1E1E"
+             Foreground="#E6EDF3"
+             BorderThickness="0"
+             CornerRadius="0"
+             Padding="10,8"
+             VerticalContentAlignment="Top"
+             ScrollViewer.HorizontalScrollBarVisibility="Auto"
+             ScrollViewer.VerticalScrollBarVisibility="Auto" />
+
+    <!-- Bottom Status Strip -->
+    <Border Grid.Row="2"
+            Background="#161B22"
+            BorderBrush="#30363D"
+            BorderThickness="0,1,0,0"
+            Padding="10,4">
+      <TextBlock x:Name="EditorStatusText"
+                 AutomationProperties.AutomationId="RemoteEditorStatusText"
+                 Text="{Binding StatusMessage}"
+                 FontSize="11"
+                 Foreground="#8B949E" />
+    </Border>
+  </Grid>
+</Window>

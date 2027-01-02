@@ -1,0 +1,134 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Sftp"
+        x:Class="OmniXterm.UI.Views.Dialogs.SftpPermissionsDialog"
+        x:DataType="vm:SftpPermissionsViewModel"
+        Classes="desktop-dialog"
+        Title="{Binding DialogTitle}"
+        Width="410"
+        SizeToContent="Height"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="14,12,14,12" Spacing="10">
+    <TextBlock Text="{Binding TargetPath}"
+               FontSize="11"
+               Foreground="#8B949E"
+               TextTrimming="CharacterEllipsis" />
+
+    <!-- Owner / Group / Others Permission Matrix -->
+    <Border Background="#161B22"
+            BorderBrush="#30363D"
+            BorderThickness="1"
+            CornerRadius="3"
+            Padding="10,8">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+            ColumnDefinitions="90,*,*,*"
+            RowSpacing="4"
+            ColumnSpacing="8">
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="Scope" FontSize="11" FontWeight="SemiBold" Foreground="#8B949E" />
+        <TextBlock Grid.Row="0" Grid.Column="1" Text="Read" FontSize="11" FontWeight="SemiBold" Foreground="#8B949E" />
+        <TextBlock Grid.Row="0" Grid.Column="2" Text="Write" FontSize="11" FontWeight="SemiBold" Foreground="#8B949E" />
+        <TextBlock Grid.Row="0" Grid.Column="3" Text="Execute" FontSize="11" FontWeight="SemiBold" Foreground="#8B949E" />
+
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="Owner" FontSize="12" VerticalAlignment="Center" />
+        <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding OwnerRead}" Content="r" />
+        <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding OwnerWrite}" Content="w" />
+        <CheckBox Grid.Row="1" Grid.Column="3" IsChecked="{Binding OwnerExecute}" Content="x" />
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="Group" FontSize="12" VerticalAlignment="Center" />
+        <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding GroupRead}" Content="r" />
+        <CheckBox Grid.Row="2" Grid.Column="2" IsChecked="{Binding GroupWrite}" Content="w" />
+        <CheckBox Grid.Row="2" Grid.Column="3" IsChecked="{Binding GroupExecute}" Content="x" />
+
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="Others" FontSize="12" VerticalAlignment="Center" />
+        <CheckBox Grid.Row="3" Grid.Column="1" IsChecked="{Binding OtherRead}" Content="r" />
+        <CheckBox Grid.Row="3" Grid.Column="2" IsChecked="{Binding OtherWrite}" Content="w" />
+        <CheckBox Grid.Row="3" Grid.Column="3" IsChecked="{Binding OtherExecute}" Content="x" />
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Text="Special" FontSize="12" VerticalAlignment="Center" />
+        <CheckBox Grid.Row="4" Grid.Column="1" IsChecked="{Binding SetUid}" Content="SUID" />
+        <CheckBox Grid.Row="4" Grid.Column="2" IsChecked="{Binding SetGid}" Content="SGID" />
+        <CheckBox Grid.Row="4" Grid.Column="3" IsChecked="{Binding StickyBit}" Content="Sticky" />
+      </Grid>
+    </Border>
+
+    <!-- Octal + Symbolic Preview -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <StackPanel Grid.Column="0" Spacing="3">
+        <TextBlock Text="Octal Mode" FontSize="11" Foreground="#C9D1D9" />
+        <TextBox x:Name="OctalModeTextBox"
+                 AutomationProperties.AutomationId="PermissionsOctalTextBox"
+                 Text="{Binding OctalText}"
+                 FontFamily="Cascadia Code, Consolas, Courier New" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Bottom">
+        <TextBlock Text="Symbolic" FontSize="11" Foreground="#8B949E" />
+        <Border Background="#161B22"
+                BorderBrush="#30363D"
+                BorderThickness="1"
+                CornerRadius="3"
+                Padding="10,5">
+          <TextBlock x:Name="SymbolicPreviewText"
+                     AutomationProperties.AutomationId="PermissionsSymbolicPreview"
+                     Text="{Binding SymbolicPreview}"
+                     FontFamily="Cascadia Code, Consolas, Courier New"
+                     FontSize="12"
+                     Foreground="#58A6FF" />
+        </Border>
+      </StackPanel>
+    </Grid>
+
+    <!-- Optional Chown UID / GID -->
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+      <StackPanel Grid.Column="0" Spacing="3">
+        <TextBlock Text="Owner UID (optional)" FontSize="11" Foreground="#C9D1D9" />
+        <TextBox x:Name="OwnerUidTextBox"
+                 AutomationProperties.AutomationId="PermissionsUidTextBox"
+                 Watermark="Leave blank to keep"
+                 Text="{Binding UserIdText}" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="3">
+        <TextBlock Text="Group GID (optional)" FontSize="11" Foreground="#C9D1D9" />
+        <TextBox x:Name="GroupGidTextBox"
+                 AutomationProperties.AutomationId="PermissionsGidTextBox"
+                 Watermark="Leave blank to keep"
+                 Text="{Binding GroupIdText}" />
+      </StackPanel>
+    </Grid>
+
+    <CheckBox IsVisible="{Binding IsDirectory}"
+              IsChecked="{Binding ApplyRecursively}"
+              Content="Apply recursively to subdirectories and files" />
+
+    <Border IsVisible="{Binding HasValidationError}"
+            Background="#3B1518"
+            BorderBrush="#F85149"
+            BorderThickness="1"
+            CornerRadius="3"
+            Padding="8,5">
+      <TextBlock Text="{Binding ValidationError}"
+                 FontSize="11"
+                 Foreground="#FFD8D6" />
+    </Border>
+
+    <Border Height="1" Background="#30363D" />
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button Content="Cancel"
+              IsCancel="True"
+              MinWidth="80"
+              Click="OnCancelClick" />
+      <Button x:Name="ApplyPermissionsButton"
+              AutomationProperties.AutomationId="ApplyPermissionsButton"
+              Classes="primary"
+              Content="Apply"
+              IsDefault="True"
+              MinWidth="80"
+              Click="OnApplyClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

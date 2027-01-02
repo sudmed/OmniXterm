@@ -121,43 +121,59 @@ public sealed class KnownHostsStore
                 continue;
             }
 
-            bool keyMatches = CryptographicOperations.FixedTimeEquals(entry.KeyBlob, hostKeyBlob);
-            if (entry.IsRevoked)
+            if (TryClassifyEntry(entry, hostKeyBlob, normalizedAlg, ref matchedEntry, ref sameAlgorithmMismatch, ref otherAlgorithmMismatch))
             {
-                if (keyMatches)
-                {
-                    return new KnownHostCheckResult(KnownHostStatus.Revoked, receivedFingerprint, "REVOKED", entry.Algorithm);
-                }
-
-                continue;
-            }
-
-            if (keyMatches && string.Equals(NormalizeAlgorithm(entry.Algorithm), normalizedAlg, StringComparison.Ordinal))
-            {
-                matchedEntry ??= entry;
-                continue;
-            }
-
-            if (string.Equals(NormalizeAlgorithm(entry.Algorithm), normalizedAlg, StringComparison.Ordinal))
-            {
-                sameAlgorithmMismatch ??= entry;
-            }
-            else
-            {
-                otherAlgorithmMismatch ??= entry;
+                return new KnownHostCheckResult(KnownHostStatus.Revoked, receivedFingerprint, "REVOKED", entry.Algorithm);
             }
         }
 
+        return BuildCheckResult(receivedFingerprint, matchedEntry, sameAlgorithmMismatch ?? otherAlgorithmMismatch);
+    }
+
+    private static bool TryClassifyEntry(
+        KnownHostEntry entry,
+        ReadOnlySpan<byte> hostKeyBlob,
+        string normalizedAlg,
+        ref KnownHostEntry? matchedEntry,
+        ref KnownHostEntry? sameAlgorithmMismatch,
+        ref KnownHostEntry? otherAlgorithmMismatch)
+    {
+        bool keyMatches = CryptographicOperations.FixedTimeEquals(entry.KeyBlob, hostKeyBlob);
+        if (entry.IsRevoked)
+        {
+            return keyMatches;
+        }
+
+        bool algMatches = string.Equals(NormalizeAlgorithm(entry.Algorithm), normalizedAlg, StringComparison.Ordinal);
+        if (keyMatches && algMatches)
+        {
+            matchedEntry ??= entry;
+        }
+        else if (algMatches)
+        {
+            sameAlgorithmMismatch ??= entry;
+        }
+        else
+        {
+            otherAlgorithmMismatch ??= entry;
+        }
+
+        return false;
+    }
+
+    private static KnownHostCheckResult BuildCheckResult(
+        string receivedFingerprint,
+        KnownHostEntry? matchedEntry,
+        KnownHostEntry? mismatch)
+    {
         if (matchedEntry is not null)
         {
             return new KnownHostCheckResult(KnownHostStatus.Matched, receivedFingerprint, receivedFingerprint, matchedEntry.Algorithm);
         }
 
-        KnownHostEntry? mismatch = sameAlgorithmMismatch ?? otherAlgorithmMismatch;
         if (mismatch is not null)
         {
-            string expectedFp = ComputeSha256Fingerprint(mismatch.KeyBlob);
-            return new KnownHostCheckResult(KnownHostStatus.Mismatch, receivedFingerprint, expectedFp, mismatch.Algorithm);
+            return new KnownHostCheckResult(KnownHostStatus.Mismatch, receivedFingerprint, ComputeSha256Fingerprint(mismatch.KeyBlob), mismatch.Algorithm);
         }
 
         return new KnownHostCheckResult(KnownHostStatus.Unknown, receivedFingerprint, null, null);

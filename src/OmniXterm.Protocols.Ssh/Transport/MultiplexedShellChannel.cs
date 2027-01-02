@@ -12,7 +12,7 @@ internal sealed partial class MultiplexedShellChannel : IAsyncDisposable
     private const uint LocalMaxPacketSize = 32_768;
     private const uint WindowAdjustThreshold = 512 * 1024;
 
-    private readonly Session _session;
+    private readonly ISshChannelSession _session;
     private readonly uint _localChannelNumber;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly SemaphoreSlim _requestLock = new(1, 1);
@@ -31,7 +31,7 @@ internal sealed partial class MultiplexedShellChannel : IAsyncDisposable
     private int _hasExitCode;
     private int _closed;
 
-    private MultiplexedShellChannel(Session session, uint localChannelNumber)
+    private MultiplexedShellChannel(ISshChannelSession session, uint localChannelNumber)
     {
         _session = session;
         _localChannelNumber = localChannelNumber;
@@ -45,8 +45,17 @@ internal sealed partial class MultiplexedShellChannel : IAsyncDisposable
 
     public event Action<int>? Closed;
 
-    public static async Task<MultiplexedShellChannel> OpenAsync(
+    public static Task<MultiplexedShellChannel> OpenAsync(
         Session session,
+        int columns,
+        int rows,
+        bool forwardX11,
+        bool forwardAgent,
+        CancellationToken ct) =>
+        OpenAsync(new SshNetChannelSessionAdapter(session), columns, rows, forwardX11, forwardAgent, ct);
+
+    public static async Task<MultiplexedShellChannel> OpenAsync(
+        ISshChannelSession session,
         int columns,
         int rows,
         bool forwardX11,
@@ -54,7 +63,7 @@ internal sealed partial class MultiplexedShellChannel : IAsyncDisposable
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(session);
-        uint localChannel = SshNetInteropBridge.AllocateChannelNumber(session);
+        uint localChannel = session.AllocateChannelNumber();
         var channel = new MultiplexedShellChannel(session, localChannel);
         channel.SubscribeSessionEvents();
 
@@ -95,7 +104,7 @@ internal sealed partial class MultiplexedShellChannel : IAsyncDisposable
 
                 int chunkLen = await ReserveRemoteWindowAsync(data.Length - offset, ct).ConfigureAwait(false);
                 byte[] payload = data.Slice(offset, chunkLen).ToArray();
-                SshNetInteropBridge.SendMessage(_session, new ChannelDataMessage(_remoteChannelNumber, payload));
+                _session.SendMessage(new ChannelDataMessage(_remoteChannelNumber, payload));
                 offset += chunkLen;
             }
         }
@@ -119,7 +128,7 @@ internal sealed partial class MultiplexedShellChannel : IAsyncDisposable
         }
 
         var request = new WindowChangeChannelRequestInfo((uint)columns, (uint)rows);
-        SshNetInteropBridge.TrySendMessage(_session, new ChannelRequestMessage(_remoteChannelNumber, request));
+        _session.TrySendMessage(new ChannelRequestMessage(_remoteChannelNumber, request));
         return Task.CompletedTask;
     }
 
@@ -136,7 +145,7 @@ internal sealed partial class MultiplexedShellChannel : IAsyncDisposable
             InitialLocalWindowSize,
             LocalMaxPacketSize,
             new SessionChannelOpenInfoPayload());
-        SshNetInteropBridge.SendMessage(_session, openMsg);
+        _session.SendMessage(openMsg);
 
         ChannelOpenConfirmationMessage confirm = await _openTcs.Task.WaitAsync(ct).ConfigureAwait(false);
         _remoteChannelNumber = confirm.RemoteChannelNumber;
@@ -188,7 +197,7 @@ internal sealed partial class MultiplexedShellChannel : IAsyncDisposable
         {
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             Volatile.Write(ref _pendingRequestTcs, tcs);
-            SshNetInteropBridge.SendMessage(_session, new ChannelRequestMessage(_remoteChannelNumber, requestInfo));
+            _session.SendMessage(new ChannelRequestMessage(_remoteChannelNumber, requestInfo));
             return await tcs.Task.WaitAsync(ct).ConfigureAwait(false);
         }
         finally
@@ -236,8 +245,8 @@ internal sealed partial class MultiplexedShellChannel : IAsyncDisposable
 
         if (sendCloseToServer && _session.IsConnected && Volatile.Read(ref _remoteChannelAssigned) != 0)
         {
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelEofMessage(_remoteChannelNumber));
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelCloseMessage(_remoteChannelNumber));
+            _session.TrySendMessage(new ChannelEofMessage(_remoteChannelNumber));
+            _session.TrySendMessage(new ChannelCloseMessage(_remoteChannelNumber));
         }
 
         SignalWindow();

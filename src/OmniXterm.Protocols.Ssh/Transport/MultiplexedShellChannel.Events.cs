@@ -100,7 +100,7 @@ internal sealed partial class MultiplexedShellChannel
             uint toSend = Interlocked.Exchange(ref _pendingWindowAdjust, 0);
             if (toSend > 0)
             {
-                SshNetInteropBridge.TrySendMessage(_session, new ChannelWindowAdjustMessage(_remoteChannelNumber, toSend));
+                _session.TrySendMessage(new ChannelWindowAdjustMessage(_remoteChannelNumber, toSend));
             }
         }
     }

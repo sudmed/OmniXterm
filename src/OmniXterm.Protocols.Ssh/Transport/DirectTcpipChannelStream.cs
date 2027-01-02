@@ -12,7 +12,7 @@ internal sealed partial class DirectTcpipChannelStream : Stream
     private const uint LocalMaxPacketSize = 32_768;
     private const uint WindowAdjustThreshold = 512 * 1024;
 
-    private readonly Session _session;
+    private readonly ISshChannelSession _session;
     private readonly uint _localChannelNumber;
     private readonly Channel<byte[]> _inbound = Channel.CreateUnbounded<byte[]>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
@@ -33,14 +33,21 @@ internal sealed partial class DirectTcpipChannelStream : Stream
     private int _closed;
     private int _eofSent;
 
-    private DirectTcpipChannelStream(Session session, uint localChannelNumber)
+    private DirectTcpipChannelStream(ISshChannelSession session, uint localChannelNumber)
     {
         _session = session;
         _localChannelNumber = localChannelNumber;
     }
 
-    public static async Task<DirectTcpipChannelStream> OpenAsync(
+    public static Task<DirectTcpipChannelStream> OpenAsync(
         Session session,
+        string targetHost,
+        int targetPort,
+        CancellationToken ct) =>
+        OpenAsync(new SshNetChannelSessionAdapter(session), targetHost, targetPort, ct);
+
+    public static async Task<DirectTcpipChannelStream> OpenAsync(
+        ISshChannelSession session,
         string targetHost,
         int targetPort,
         CancellationToken ct)
@@ -50,7 +57,7 @@ internal sealed partial class DirectTcpipChannelStream : Stream
         ArgumentOutOfRangeException.ThrowIfLessThan(targetPort, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(targetPort, 65535);
 
-        uint localChannel = SshNetInteropBridge.AllocateChannelNumber(session);
+        uint localChannel = session.AllocateChannelNumber();
         var stream = new DirectTcpipChannelStream(session, localChannel);
         stream.SubscribeSessionEvents();
 
@@ -58,7 +65,7 @@ internal sealed partial class DirectTcpipChannelStream : Stream
         {
             var openInfo = new DirectTcpipChannelOpenInfo(targetHost, (uint)targetPort);
             var openMsg = new ChannelOpenMessage(localChannel, InitialLocalWindowSize, LocalMaxPacketSize, openInfo);
-            SshNetInteropBridge.SendMessage(session, openMsg);
+            session.SendMessage(openMsg);
 
             ChannelOpenConfirmationMessage confirm = await stream._openTcs.Task.WaitAsync(ct).ConfigureAwait(false);
             stream.InitializeRemoteChannel(confirm);
@@ -153,7 +160,7 @@ internal sealed partial class DirectTcpipChannelStream : Stream
                 int chunkLen = await ReserveRemoteWindowAsync(buffer.Length - offset, cancellationToken)
                     .ConfigureAwait(false);
                 byte[] payload = buffer.Slice(offset, chunkLen).ToArray();
-                SshNetInteropBridge.SendMessage(_session, new ChannelDataMessage(_remoteChannelNumber, payload));
+                _session.SendMessage(new ChannelDataMessage(_remoteChannelNumber, payload));
                 offset += chunkLen;
             }
         }
@@ -194,10 +201,10 @@ internal sealed partial class DirectTcpipChannelStream : Stream
         {
             if (Interlocked.Exchange(ref _eofSent, 1) == 0)
             {
-                SshNetInteropBridge.TrySendMessage(_session, new ChannelEofMessage(_remoteChannelNumber));
+                _session.TrySendMessage(new ChannelEofMessage(_remoteChannelNumber));
             }
 
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelCloseMessage(_remoteChannelNumber));
+            _session.TrySendMessage(new ChannelCloseMessage(_remoteChannelNumber));
         }
 
         Volatile.Write(ref _remoteClosed, 1);
@@ -286,7 +293,7 @@ internal sealed partial class DirectTcpipChannelStream : Stream
         uint toSend = Interlocked.Exchange(ref _pendingWindowAdjust, 0);
         if (toSend > 0)
         {
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelWindowAdjustMessage(_remoteChannelNumber, toSend));
+            _session.TrySendMessage(new ChannelWindowAdjustMessage(_remoteChannelNumber, toSend));
         }
     }
 

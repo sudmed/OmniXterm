@@ -13,7 +13,7 @@ internal sealed partial class MultiplexedSftpClient
         string normalized = RemotePathHelper.NormalizeRemotePath(remotePath);
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
 
-        SftpFileStream stream = await _sftpClient
+        Stream stream = await _sftpClient
             .OpenAsync(normalized, FileMode.Open, FileAccess.Read, ct)
             .ConfigureAwait(false);
 
@@ -40,7 +40,7 @@ internal sealed partial class MultiplexedSftpClient
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
 
         FileMode mode = offset > 0 || !truncate ? FileMode.OpenOrCreate : FileMode.Create;
-        SftpFileStream stream = await _sftpClient
+        Stream stream = await _sftpClient
             .OpenAsync(normalized, mode, FileAccess.Write, ct)
             .ConfigureAwait(false);
 

@@ -12,7 +12,7 @@ internal sealed partial class BoundedSshExecChannel
     private const uint MaxInitialWindowSize = 131_072;
     private const uint WindowAdjustChunk = 32_768;
 
-    private readonly Session _session;
+    private readonly ISshChannelSession _session;
     private readonly uint _localChannelNumber;
     private readonly int _maxOutputBytes;
     private readonly Lock _bufferGate = new();
@@ -36,15 +36,23 @@ internal sealed partial class BoundedSshExecChannel
     private int _closed;
     private bool _buffersDisposed;
 
-    private BoundedSshExecChannel(Session session, uint localChannelNumber, int maxOutputBytes)
+    private BoundedSshExecChannel(ISshChannelSession session, uint localChannelNumber, int maxOutputBytes)
     {
         _session = session;
         _localChannelNumber = localChannelNumber;
         _maxOutputBytes = maxOutputBytes;
     }
 
-    public static async Task<SshExecResult> ExecuteAsync(
+    public static Task<SshExecResult> ExecuteAsync(
         Session session,
+        string command,
+        TimeSpan timeout,
+        int maxOutputBytes,
+        CancellationToken ct) =>
+        ExecuteAsync(new SshNetChannelSessionAdapter(session), command, timeout, maxOutputBytes, ct);
+
+    public static async Task<SshExecResult> ExecuteAsync(
+        ISshChannelSession session,
         string command,
         TimeSpan timeout,
         int maxOutputBytes,
@@ -54,7 +62,7 @@ internal sealed partial class BoundedSshExecChannel
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxOutputBytes, 1);
 
-        uint localChannel = SshNetInteropBridge.AllocateChannelNumber(session);
+        uint localChannel = session.AllocateChannelNumber();
         var channel = new BoundedSshExecChannel(session, localChannel, maxOutputBytes);
         return await channel.RunAsync(command, timeout, ct).ConfigureAwait(false);
     }
@@ -113,7 +121,7 @@ internal sealed partial class BoundedSshExecChannel
             initialWindow,
             LocalMaxPacketSize,
             new SessionChannelOpenInfoPayload());
-        SshNetInteropBridge.SendMessage(_session, openMsg);
+        _session.SendMessage(openMsg);
 
         ChannelOpenConfirmationMessage confirm = await _openTcs.Task.WaitAsync(ct).ConfigureAwait(false);
         _remoteChannelNumber = confirm.RemoteChannelNumber;
@@ -123,7 +131,7 @@ internal sealed partial class BoundedSshExecChannel
     private async Task SendExecRequestAsync(string command, CancellationToken ct)
     {
         var request = new ExecChannelRequestInfo(command);
-        SshNetInteropBridge.SendMessage(_session, new ChannelRequestMessage(_remoteChannelNumber, request));
+        _session.SendMessage(new ChannelRequestMessage(_remoteChannelNumber, request));
         bool accepted = await _execReplyTcs.Task.WaitAsync(ct).ConfigureAwait(false);
         if (!accepted)
         {
@@ -176,7 +184,7 @@ internal sealed partial class BoundedSshExecChannel
 
         if (windowToAdjust > 0 && Volatile.Read(ref _closed) == 0 && _session.IsConnected)
         {
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelWindowAdjustMessage(_remoteChannelNumber, windowToAdjust));
+            _session.TrySendMessage(new ChannelWindowAdjustMessage(_remoteChannelNumber, windowToAdjust));
         }
     }
 
@@ -219,13 +227,13 @@ internal sealed partial class BoundedSshExecChannel
 
         if (sendEofIfNotSent && Interlocked.Exchange(ref _eofSent, 1) == 0)
         {
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelEofMessage(_remoteChannelNumber));
+            _session.TrySendMessage(new ChannelEofMessage(_remoteChannelNumber));
         }
 
         // RFC 4254 §5.3: both endpoints must send SSH_MSG_CHANNEL_CLOSE exactly once to release server session slots.
         if (Interlocked.Exchange(ref _closeSent, 1) == 0)
         {
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelCloseMessage(_remoteChannelNumber));
+            _session.TrySendMessage(new ChannelCloseMessage(_remoteChannelNumber));
         }
     }
 

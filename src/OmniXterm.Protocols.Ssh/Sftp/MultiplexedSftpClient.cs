@@ -13,20 +13,31 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
 {
     private const int TransferBufferBytes = 65_536;
 
-    private readonly SftpClient _sftpClient;
-    private readonly SshSessionLease _lease;
+    private readonly IMultiplexedSftpBackend _sftpClient;
+    private readonly IAsyncDisposable _lease;
+    private readonly Func<bool> _isLeaseConnected;
     private int _disposed;
 
     public MultiplexedSftpClient(SftpClient sftpClient, SshSessionLease lease)
+        : this(new SshNetSftpBackend(sftpClient), lease, () => lease.IsConnected)
+    {
+    }
+
+    internal MultiplexedSftpClient(
+        IMultiplexedSftpBackend sftpClient,
+        IAsyncDisposable lease,
+        Func<bool> isLeaseConnected)
     {
         ArgumentNullException.ThrowIfNull(sftpClient);
         ArgumentNullException.ThrowIfNull(lease);
+        ArgumentNullException.ThrowIfNull(isLeaseConnected);
         _sftpClient = sftpClient;
         _sftpClient.BufferSize = TransferBufferBytes;
         _lease = lease;
+        _isLeaseConnected = isLeaseConnected;
     }
 
-    public bool IsConnected => Volatile.Read(ref _disposed) == 0 && _sftpClient.IsConnected && _lease.IsConnected;
+    public bool IsConnected => Volatile.Read(ref _disposed) == 0 && _sftpClient.IsConnected && _isLeaseConnected();
 
     public Task<string> GetWorkingDirectoryAsync(CancellationToken ct = default)
     {
@@ -113,8 +124,8 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
             recursive,
             LStatNodeAsync,
             ListChildNodesAsync,
-            (path, token) => SshNetInteropBridge.RemoveFileAsync(_sftpClient, path, token),
-            (path, token) => SshNetInteropBridge.RemoveDirectoryAsync(_sftpClient, path, token),
+            (path, token) => _sftpClient.RemoveFileAsync(path, token),
+            (path, token) => _sftpClient.RemoveDirectoryAsync(path, token),
             ct);
     }
 
@@ -168,8 +179,8 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
         try
         {
             SftpFileAttributes attrs = followSymlinks
-                ? await SshNetInteropBridge.StatAsync(_sftpClient, normalized, ct).ConfigureAwait(false)
-                : await SshNetInteropBridge.LStatAsync(_sftpClient, normalized, ct).ConfigureAwait(false);
+                ? await _sftpClient.StatAsync(normalized, ct).ConfigureAwait(false)
+                : await _sftpClient.LStatAsync(normalized, ct).ConfigureAwait(false);
 
             string? target = attrs.IsSymbolicLink
                 ? await TryResolveSymlinkTargetAsync(normalized, ct).ConfigureAwait(false)
@@ -226,7 +237,7 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
 
     private async Task<SftpNodeInfo> LStatNodeAsync(string path, CancellationToken ct)
     {
-        SftpFileAttributes attrs = await SshNetInteropBridge.LStatAsync(_sftpClient, path, ct).ConfigureAwait(false);
+        SftpFileAttributes attrs = await _sftpClient.LStatAsync(path, ct).ConfigureAwait(false);
         return new SftpNodeInfo(attrs.IsDirectory, attrs.IsSymbolicLink);
     }
 
@@ -248,7 +259,7 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
 
     private async Task ApplyOwnerAttributesAsync(string path, int? userId, int? groupId, CancellationToken ct)
     {
-        SftpFileAttributes attrs = await SshNetInteropBridge.LStatAsync(_sftpClient, path, ct).ConfigureAwait(false);
+        SftpFileAttributes attrs = await _sftpClient.LStatAsync(path, ct).ConfigureAwait(false);
         if (attrs.IsSymbolicLink)
         {
             return;
@@ -264,14 +275,14 @@ internal sealed partial class MultiplexedSftpClient : ContractISftpClient
             attrs.GroupId = groupId.Value;
         }
 
-        await SshNetInteropBridge.SetAttributesAsync(_sftpClient, path, attrs, ct).ConfigureAwait(false);
+        await _sftpClient.SetAttributesAsync(path, attrs, ct).ConfigureAwait(false);
     }
 
     private async Task<string?> TryResolveSymlinkTargetAsync(string fullPath, CancellationToken ct)
     {
         try
         {
-            return await SshNetInteropBridge.GetCanonicalPathAsync(_sftpClient, fullPath, ct).ConfigureAwait(false);
+            return await _sftpClient.GetCanonicalPathAsync(fullPath, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is SshException or IOException)
         {

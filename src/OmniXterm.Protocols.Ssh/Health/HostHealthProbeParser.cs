@@ -93,19 +93,14 @@ public static partial class HostHealthProbeParser
     {
         double cpuPercent = ComputeCpuPercent(totalTicks, idleTicks, previousSample);
         (double load1, double load5, double load15) = ParseLoadAverage(GetSection(sections, HostHealthProbeCommand.MarkerLoad));
-        TimeSpan uptime = ParseUptime(GetSection(sections, HostHealthProbeCommand.MarkerUptime));
         IReadOnlyList<DiskMountHealth> mounts = ParseDiskMounts(GetSection(sections, HostHealthProbeCommand.MarkerDf));
         (IReadOnlyList<NetworkInterfaceHealth> interfaces, Dictionary<string, NetworkCounterSample> counters, double rxTotal, double txTotal) =
             ParseNetworkStats(GetSection(sections, HostHealthProbeCommand.MarkerNet), capturedUtc, previousSample);
 
-        HostHealthState state = EvaluateHealthState(cpuPercent, memory, mounts);
-        string? statusDetail = truncated ? "Probe output reached the 64 KiB cap; partial metrics shown." : null;
-        double safeLatency = SanitizeNonNegativeFinite(latencyMs);
-
         var snapshot = new HostHealthSnapshot(
             SessionId: sessionId,
             HostDisplayName: hostDisplayName,
-            State: state,
+            State: EvaluateHealthState(cpuPercent, memory, mounts),
             CapturedUtc: capturedUtc,
             CpuPercent: Math.Round(cpuPercent, 1),
             MemoryUsedBytes: memory.UsedBytes,
@@ -113,11 +108,11 @@ public static partial class HostHealthProbeParser
             Load1m: load1,
             Load5m: load5,
             Load15m: load15,
-            Uptime: uptime,
-            LatencyMs: Math.Round(safeLatency, 1),
+            Uptime: ParseUptime(GetSection(sections, HostHealthProbeCommand.MarkerUptime)),
+            LatencyMs: Math.Round(SanitizeNonNegativeFinite(latencyMs), 1),
             KernelInfo: ReadFirstNonEmptyLine(GetSection(sections, HostHealthProbeCommand.MarkerUname)),
             Mounts: mounts,
-            StatusDetail: statusDetail,
+            StatusDetail: truncated ? "Probe output reached the 64 KiB cap; partial metrics shown." : null,
             Hostname: ReadFirstNonEmptyLine(GetSection(sections, HostHealthProbeCommand.MarkerHostname)),
             OsPrettyName: ParseOsPrettyName(GetSection(sections, HostHealthProbeCommand.MarkerOs)),
             CpuCoreCount: coreCount,

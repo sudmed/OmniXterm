@@ -96,42 +96,28 @@ public sealed partial class SshNetTransport
         {
             while (!ct.IsCancellationRequested && Volatile.Read(ref _intentionalClose) == 0 && Volatile.Read(ref _disposed) == 0)
             {
-                attempt++;
-                if (!_reconnectPolicy.ShouldRetry(attempt))
+                if (!TryScheduleReconnectAttempt(++attempt, lastReason, out TimeSpan delay))
                 {
-                    ReconnectStateChanged?.Invoke(new SshReconnectEventArgs(SshReconnectState.Failed, attempt - 1, null, lastReason));
-                    EmitStatusBanner("\r\n\x1b[31m--- Reconnect failed: maximum attempts reached. ---\x1b[0m\r\n");
                     return;
                 }
-
-                TimeSpan delay = _reconnectPolicy.ComputeDelay(attempt);
-                ReconnectStateChanged?.Invoke(new SshReconnectEventArgs(SshReconnectState.Reconnecting, attempt, delay, lastReason));
-                EmitStatusBanner($"\x1b[90m[Reconnect attempt {attempt} in {delay.TotalSeconds:0.#}s...]\x1b[0m\r\n");
 
                 if (!await DelayOrRetryNowAsync(delay, ct).ConfigureAwait(false))
                 {
                     break;
                 }
 
-                try
+                (bool connected, bool cancelled, string? error) = await ExecuteReconnectAttemptAsync(attempt, ct).ConfigureAwait(false);
+                if (connected)
                 {
-                    if (await TryReconnectOnceAsync(ct).ConfigureAwait(false))
-                    {
-                        EmitStatusBanner("\r\n\x1b[32m--- Reconnected ---\x1b[0m\r\n");
-                        ConnectionStateChanged?.Invoke(true, null);
-                        ReconnectStateChanged?.Invoke(new SshReconnectEventArgs(SshReconnectState.Connected, attempt, null, null));
-                        return;
-                    }
+                    return;
                 }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+
+                if (cancelled)
                 {
                     break;
                 }
-                catch (Exception ex)
-                {
-                    lastReason = ex.Message;
-                    EmitStatusBanner($"\x1b[33m[Reconnect attempt {attempt} failed: {ex.Message}]\x1b[0m\r\n");
-                }
+
+                lastReason = error ?? lastReason;
             }
 
             if (Volatile.Read(ref _disposed) == 0)
@@ -144,6 +130,47 @@ public sealed partial class SshNetTransport
             Interlocked.CompareExchange(ref _reconnectLoopCts, null, ownCts);
             Volatile.Write(ref _reconnectLoopTask, null);
             ownCts.Dispose();
+        }
+    }
+
+    private bool TryScheduleReconnectAttempt(int attempt, string lastReason, out TimeSpan delay)
+    {
+        if (!_reconnectPolicy.ShouldRetry(attempt))
+        {
+            ReconnectStateChanged?.Invoke(new SshReconnectEventArgs(SshReconnectState.Failed, attempt - 1, null, lastReason));
+            EmitStatusBanner("\r\n\x1b[31m--- Reconnect failed: maximum attempts reached. ---\x1b[0m\r\n");
+            delay = TimeSpan.Zero;
+            return false;
+        }
+
+        delay = _reconnectPolicy.ComputeDelay(attempt);
+        ReconnectStateChanged?.Invoke(new SshReconnectEventArgs(SshReconnectState.Reconnecting, attempt, delay, lastReason));
+        EmitStatusBanner($"\x1b[90m[Reconnect attempt {attempt} in {delay.TotalSeconds:0.#}s...]\x1b[0m\r\n");
+        return true;
+    }
+
+    private async Task<(bool Connected, bool Cancelled, string? Error)> ExecuteReconnectAttemptAsync(int attempt, CancellationToken ct)
+    {
+        try
+        {
+            if (await TryReconnectOnceAsync(ct).ConfigureAwait(false))
+            {
+                EmitStatusBanner("\r\n\x1b[32m--- Reconnected ---\x1b[0m\r\n");
+                ConnectionStateChanged?.Invoke(true, null);
+                ReconnectStateChanged?.Invoke(new SshReconnectEventArgs(SshReconnectState.Connected, attempt, null, null));
+                return (true, false, null);
+            }
+
+            return (false, false, null);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return (false, true, null);
+        }
+        catch (Exception ex)
+        {
+            EmitStatusBanner($"\x1b[33m[Reconnect attempt {attempt} failed: {ex.Message}]\x1b[0m\r\n");
+            return (false, false, ex.Message);
         }
     }
 
@@ -162,8 +189,40 @@ public sealed partial class SshNetTransport
             forceNewConnection: true,
             ct).ConfigureAwait(false);
 
+        return await EnterLifecycleGateAndSwapLeaseAsync(
+            newLease,
+            token => SwapLeaseLockedAsync(newLease, token),
+            ct).ConfigureAwait(false);
+    }
+
+    internal async Task<bool> EnterLifecycleGateAndSwapLeaseAsync(
+        IAsyncDisposable acquiredLease,
+        Func<CancellationToken, Task<bool>> swapLockedAsync,
+        CancellationToken ct)
+    {
+        try
+        {
+            await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            await acquiredLease.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        try
+        {
+            return await swapLockedAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    private async Task<bool> SwapLeaseLockedAsync(SshSessionLease newLease, CancellationToken ct)
+    {
         bool attached = false;
-        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (Volatile.Read(ref _intentionalClose) != 0 || Volatile.Read(ref _disposed) != 0)
@@ -195,10 +254,6 @@ public sealed partial class SshNetTransport
             }
 
             throw;
-        }
-        finally
-        {
-            _lifecycleGate.Release();
         }
     }
 

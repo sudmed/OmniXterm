@@ -5,7 +5,7 @@ using Renci.SshNet.Messages;
 
 namespace OmniXterm.Protocols.Ssh.Transport;
 
-internal static class SshNetInteropBridge
+internal static partial class SshNetInteropBridge
 {
     private static readonly Assembly SshNetAssembly = typeof(SshClient).Assembly;
     private static readonly Type ServiceFactoryInterfaceType = GetRequiredType("Renci.SshNet.IServiceFactory");

@@ -6,6 +6,8 @@ using OmniXterm.Core.Security;
 using OmniXterm.Protocols.Local.Agent;
 using OmniXterm.Protocols.Local.Security;
 using OmniXterm.Protocols.Ssh.Agent;
+using OmniXterm.Protocols.Ssh.Keys;
+using OmniXterm.Protocols.Ssh.Transfers;
 using OmniXterm.Terminal.Core.Scrollback;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.Views;
@@ -112,6 +114,28 @@ public sealed partial class AppCompositionRoot
         return window;
     }
 
+    private (
+        Lazy<ISshKeyService> KeyService,
+        Lazy<BuiltInVaultSshAgent> VaultAgent,
+        Lazy<CompositeSshAgent> AgentBridge,
+        Lazy<TransferSessionRegistry> SessionRegistry,
+        Lazy<IRemoteToRemoteTransferService> RemoteRelay,
+        Lazy<TransferQueue> Queue) CreateLazySshAndTransferServices()
+    {
+        var keyService = new Lazy<ISshKeyService>(() => Options.SshKeyService ?? new SshKeyService());
+        var vaultAgent = new Lazy<BuiltInVaultSshAgent>(() => new BuiltInVaultSshAgent(VaultService));
+        var agentBridge = new Lazy<CompositeSshAgent>(CreateCompositeSshAgent);
+        var registry = new Lazy<TransferSessionRegistry>(() => new TransferSessionRegistry());
+        var relay = new Lazy<IRemoteToRemoteTransferService>(() => new RemoteToRemoteTransferService());
+        var queue = new Lazy<TransferQueue>(() => new TransferQueue(
+            registry.Value,
+            relay.Value,
+            Math.Max(1, Options.MaxConcurrentTransfers),
+            timeProvider: Options.TimeProvider));
+
+        return (keyService, vaultAgent, agentBridge, registry, relay, queue);
+    }
+
     private CompositeSshAgent CreateCompositeSshAgent()
     {
         var agents = new List<ISshAgent>
@@ -132,6 +156,11 @@ public sealed partial class AppCompositionRoot
 
     private async ValueTask DisposeLazySshAgentsAsync()
     {
+        if (_transferQueue.IsValueCreated)
+        {
+            await _transferQueue.Value.DisposeAsync().ConfigureAwait(false);
+        }
+
         if (_sshAgentBridge.IsValueCreated)
         {
             await _sshAgentBridge.Value.DisposeAsync().ConfigureAwait(false);

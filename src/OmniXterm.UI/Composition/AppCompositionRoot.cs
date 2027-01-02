@@ -18,6 +18,7 @@ using OmniXterm.Protocols.Ssh;
 using OmniXterm.Protocols.Ssh.Agent;
 using OmniXterm.Protocols.Ssh.Keys;
 using OmniXterm.Protocols.Ssh.Pool;
+using OmniXterm.Protocols.Ssh.Transfers;
 using OmniXterm.Terminal.Core.Scrollback;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.ViewModels;
@@ -38,6 +39,9 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
     private readonly Lazy<ISshKeyService> _sshKeyService;
     private readonly Lazy<BuiltInVaultSshAgent> _builtInVaultSshAgent;
     private readonly Lazy<CompositeSshAgent> _sshAgentBridge;
+    private readonly Lazy<TransferSessionRegistry> _transferSessionRegistry;
+    private readonly Lazy<IRemoteToRemoteTransferService> _remoteToRemoteTransferService;
+    private readonly Lazy<TransferQueue> _transferQueue;
     private readonly CancellationTokenSource _rootCts = new();
     private int _disposed;
     private int _openSshStarted;
@@ -84,9 +88,8 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
 
         LocalShellDetector = Options.ShellDetector ?? new WindowsLocalShellDetector();
         PtySessionFactory = Options.PtySessionFactory ?? new ConPtySessionFactory();
-        _sshKeyService = new Lazy<ISshKeyService>(() => Options.SshKeyService ?? new SshKeyService());
-        _builtInVaultSshAgent = new Lazy<BuiltInVaultSshAgent>(() => new BuiltInVaultSshAgent(VaultService));
-        _sshAgentBridge = new Lazy<CompositeSshAgent>(CreateCompositeSshAgent);
+        (_sshKeyService, _builtInVaultSshAgent, _sshAgentBridge, _transferSessionRegistry, _remoteToRemoteTransferService, _transferQueue) =
+            CreateLazySshAndTransferServices();
         SshConnectionPool = new SshConnectionPool(ProxyCommandTrustStore, sshAgentProvider: () => SshAgent);
         SshTransportFactory = Options.SshTransportFactory ?? new SshNetTransportFactory(SshConnectionPool);
         WindowCoordinator = Options.WindowCoordinator ?? new WorkspaceWindowCoordinator(CreateTornOffWindow);
@@ -147,6 +150,12 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
     public SshConnectionPool SshConnectionPool { get; }
 
     public ISshTransportFactory SshTransportFactory { get; }
+
+    public TransferSessionRegistry TransferSessionRegistry => _transferSessionRegistry.Value;
+
+    public IRemoteToRemoteTransferService RemoteToRemoteTransferService => _remoteToRemoteTransferService.Value;
+
+    public ITransferQueue TransferQueue => Options.TransferQueue ?? _transferQueue.Value;
 
     public ISshKeyService SshKeyService => _sshKeyService.Value;
 

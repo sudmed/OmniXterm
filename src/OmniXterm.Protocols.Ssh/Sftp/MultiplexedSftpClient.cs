@@ -1,13 +1,15 @@
-using System.Globalization;
+using System.Diagnostics;
 using OmniXterm.Contracts.Protocols;
 using OmniXterm.Protocols.Ssh.Pool;
+using OmniXterm.Protocols.Ssh.Transport;
 using Renci.SshNet;
+using Renci.SshNet.Common;
 using Renci.SshNet.Sftp;
 using ContractISftpClient = OmniXterm.Contracts.Protocols.ISftpClient;
 
 namespace OmniXterm.Protocols.Ssh.Sftp;
 
-internal sealed class MultiplexedSftpClient : ContractISftpClient
+internal sealed partial class MultiplexedSftpClient : ContractISftpClient
 {
     private const int TransferBufferBytes = 65_536;
 
@@ -20,6 +22,7 @@ internal sealed class MultiplexedSftpClient : ContractISftpClient
         ArgumentNullException.ThrowIfNull(sftpClient);
         ArgumentNullException.ThrowIfNull(lease);
         _sftpClient = sftpClient;
+        _sftpClient.BufferSize = TransferBufferBytes;
         _lease = lease;
     }
 
@@ -37,190 +40,161 @@ internal sealed class MultiplexedSftpClient : ContractISftpClient
         CancellationToken ct = default)
     {
         ThrowIfDisposed();
-        ArgumentException.ThrowIfNullOrWhiteSpace(remotePath);
+        string normalized = RemotePathHelper.NormalizeRemotePath(remotePath);
 
         var entries = new List<RemoteFileEntry>();
-        await foreach (ISftpFile file in _sftpClient.ListDirectoryAsync(remotePath, ct).ConfigureAwait(false))
+        await foreach (ISftpFile file in _sftpClient.ListDirectoryAsync(normalized, ct).ConfigureAwait(false))
         {
             if (file.Name is "." or "..")
             {
                 continue;
             }
 
-            entries.Add(MapEntry(file));
+            string? symlinkTarget = file.IsSymbolicLink
+                ? await TryResolveSymlinkTargetAsync(file.FullName, ct).ConfigureAwait(false)
+                : null;
+
+            entries.Add(MapEntry(file, symlinkTarget));
         }
 
         return entries;
     }
 
-    public Task CreateDirectoryAsync(string remotePath, CancellationToken ct = default)
+    public Task CreateDirectoryAsync(string remotePath, CancellationToken ct = default) =>
+        CreateDirectoryAsync(remotePath, recursive: false, ct);
+
+    public async Task CreateDirectoryAsync(string remotePath, bool recursive, CancellationToken ct = default)
     {
         ThrowIfDisposed();
-        ArgumentException.ThrowIfNullOrWhiteSpace(remotePath);
-        return _sftpClient.CreateDirectoryAsync(remotePath, ct);
+        string normalized = RemotePathHelper.NormalizeRemotePath(remotePath);
+
+        if (!recursive)
+        {
+            await _sftpClient.CreateDirectoryAsync(normalized, ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (normalized is "/" or ".")
+        {
+            return;
+        }
+
+        bool isAbsolute = normalized.StartsWith('/');
+        string[] segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        string current = string.Empty;
+
+        foreach (string segment in segments)
+        {
+            ct.ThrowIfCancellationRequested();
+            current = string.IsNullOrEmpty(current)
+                ? (isAbsolute ? "/" + segment : segment)
+                : current + "/" + segment;
+
+            if (!await _sftpClient.ExistsAsync(current, ct).ConfigureAwait(false))
+            {
+                await _sftpClient.CreateDirectoryAsync(current, ct).ConfigureAwait(false);
+            }
+        }
     }
 
     public Task RenameAsync(string oldPath, string newPath, CancellationToken ct = default)
     {
         ThrowIfDisposed();
-        ArgumentException.ThrowIfNullOrWhiteSpace(oldPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(newPath);
-        return _sftpClient.RenameFileAsync(oldPath, newPath, ct);
+        string normalizedOld = RemotePathHelper.NormalizeRemotePath(oldPath);
+        string normalizedNew = RemotePathHelper.NormalizeRemotePath(newPath);
+        return _sftpClient.RenameFileAsync(normalizedOld, normalizedNew, ct);
     }
 
-    public async Task DeleteAsync(string remotePath, bool recursive, CancellationToken ct = default)
+    public Task DeleteAsync(string remotePath, bool recursive, CancellationToken ct = default)
     {
         ThrowIfDisposed();
-        ArgumentException.ThrowIfNullOrWhiteSpace(remotePath);
-
-        SftpFileAttributes attrs = await _sftpClient.GetAttributesAsync(remotePath, ct).ConfigureAwait(false);
-        if (!attrs.IsDirectory || attrs.IsSymbolicLink)
-        {
-            await _sftpClient.DeleteFileAsync(remotePath, ct).ConfigureAwait(false);
-            return;
-        }
-
-        if (recursive)
-        {
-            await foreach (ISftpFile child in _sftpClient.ListDirectoryAsync(remotePath, ct).ConfigureAwait(false))
-            {
-                if (child.Name is "." or "..")
-                {
-                    continue;
-                }
-
-                await DeleteAsync(child.FullName, recursive: true, ct).ConfigureAwait(false);
-            }
-        }
-
-        await _sftpClient.DeleteDirectoryAsync(remotePath, ct).ConfigureAwait(false);
+        return SftpRecursiveOperations.DeleteAsync(
+            remotePath,
+            recursive,
+            LStatNodeAsync,
+            ListChildNodesAsync,
+            (path, token) => _sftpClient.DeleteFileAsync(path, token),
+            (path, token) => _sftpClient.DeleteDirectoryAsync(path, token),
+            ct);
     }
 
-    public async Task ChangePermissionsAsync(
+    public Task ChangePermissionsAsync(
         string remotePath,
         uint octalMode,
         bool recursive,
         CancellationToken ct = default)
     {
         ThrowIfDisposed();
-        ArgumentException.ThrowIfNullOrWhiteSpace(remotePath);
-
         short decimalOctalMode = ConvertUnixMaskToDecimalOctal(octalMode);
-        await Task.Run(() => _sftpClient.ChangePermissions(remotePath, decimalOctalMode), ct)
-            .ConfigureAwait(false);
-
-        if (!recursive)
-        {
-            return;
-        }
-
-        SftpFileAttributes attrs = await _sftpClient.GetAttributesAsync(remotePath, ct).ConfigureAwait(false);
-        if (!attrs.IsDirectory || attrs.IsSymbolicLink)
-        {
-            return;
-        }
-
-        await foreach (ISftpFile child in _sftpClient.ListDirectoryAsync(remotePath, ct).ConfigureAwait(false))
-        {
-            if (child.Name is "." or "..")
-            {
-                continue;
-            }
-
-            await ChangePermissionsAsync(child.FullName, octalMode, recursive: true, ct).ConfigureAwait(false);
-        }
+        return SftpRecursiveOperations.ChangePermissionsAsync(
+            remotePath,
+            recursive,
+            LStatNodeAsync,
+            ListChildNodesAsync,
+            (path, token) => Task.Run(() => _sftpClient.ChangePermissions(path, decimalOctalMode), token),
+            ct);
     }
 
-    internal static short ConvertUnixMaskToDecimalOctal(uint unixMode)
-    {
-        uint masked = unixMode & 0x0FFF;
-        int special = (int)((masked >> 9) & 0x7);
-        int owner = (int)((masked >> 6) & 0x7);
-        int group = (int)((masked >> 3) & 0x7);
-        int others = (int)(masked & 0x7);
-        return (short)((special * 1000) + (owner * 100) + (group * 10) + others);
-    }
-
-    public async Task UploadFileAsync(
-        string localPath,
+    public Task ChangeOwnerAsync(
         string remotePath,
-        long resumeOffset,
-        IProgress<long>? progress,
+        int? userId,
+        int? groupId,
+        bool recursive = false,
         CancellationToken ct = default)
     {
         ThrowIfDisposed();
-        ArgumentException.ThrowIfNullOrWhiteSpace(localPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(remotePath);
-        ArgumentOutOfRangeException.ThrowIfNegative(resumeOffset);
-
-        await using var localStream = new FileStream(
-            localPath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            TransferBufferBytes,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-
-        if (resumeOffset > 0)
+        if (userId is null && groupId is null)
         {
-            localStream.Seek(resumeOffset, SeekOrigin.Begin);
+            throw new ArgumentException("At least one of userId or groupId must be provided.");
         }
 
-        FileMode remoteMode = resumeOffset > 0 ? FileMode.OpenOrCreate : FileMode.Create;
-        await using SftpFileStream remoteStream = await _sftpClient
-            .OpenAsync(remotePath, remoteMode, FileAccess.Write, ct)
-            .ConfigureAwait(false);
-
-        if (resumeOffset > 0)
-        {
-            remoteStream.Seek(resumeOffset, SeekOrigin.Begin);
-        }
-
-        await CopyWithProgressAsync(localStream, remoteStream, resumeOffset, progress, ct).ConfigureAwait(false);
+        return SftpRecursiveOperations.ChangeOwnerAsync(
+            remotePath,
+            recursive,
+            LStatNodeAsync,
+            ListChildNodesAsync,
+            (path, token) => ApplyOwnerAttributesAsync(path, userId, groupId, token),
+            ct);
     }
 
-    public async Task DownloadFileAsync(
+    public async Task<RemoteFileEntry?> TryStatAsync(
         string remotePath,
-        string localPath,
-        long resumeOffset,
-        IProgress<long>? progress,
+        bool followSymlinks = true,
         CancellationToken ct = default)
     {
         ThrowIfDisposed();
-        ArgumentException.ThrowIfNullOrWhiteSpace(remotePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(localPath);
-        ArgumentOutOfRangeException.ThrowIfNegative(resumeOffset);
+        string normalized = RemotePathHelper.NormalizeRemotePath(remotePath);
 
-        string? directory = Path.GetDirectoryName(Path.GetFullPath(localPath));
-        if (!string.IsNullOrWhiteSpace(directory))
+        try
         {
-            Directory.CreateDirectory(directory);
+            SftpFileAttributes attrs = followSymlinks
+                ? await SshNetInteropBridge.StatAsync(_sftpClient, normalized, ct).ConfigureAwait(false)
+                : await SshNetInteropBridge.LStatAsync(_sftpClient, normalized, ct).ConfigureAwait(false);
+
+            string? target = attrs.IsSymbolicLink
+                ? await TryResolveSymlinkTargetAsync(normalized, ct).ConfigureAwait(false)
+                : null;
+
+            return MapAttributesEntry(normalized, attrs, target);
         }
-
-        await using SftpFileStream remoteStream = await _sftpClient
-            .OpenAsync(remotePath, FileMode.Open, FileAccess.Read, ct)
-            .ConfigureAwait(false);
-
-        if (resumeOffset > 0)
+        catch (SftpPathNotFoundException)
         {
-            remoteStream.Seek(resumeOffset, SeekOrigin.Begin);
+            return null;
         }
+    }
 
-        FileMode localMode = resumeOffset > 0 ? FileMode.OpenOrCreate : FileMode.Create;
-        await using var localStream = new FileStream(
-            localPath,
-            localMode,
-            FileAccess.Write,
-            FileShare.None,
-            TransferBufferBytes,
-            FileOptions.Asynchronous);
+    public Task<bool> ExistsAsync(string remotePath, CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        string normalized = RemotePathHelper.NormalizeRemotePath(remotePath);
+        return _sftpClient.ExistsAsync(normalized, ct);
+    }
 
-        if (resumeOffset > 0)
-        {
-            localStream.Seek(resumeOffset, SeekOrigin.Begin);
-        }
-
-        await CopyWithProgressAsync(remoteStream, localStream, resumeOffset, progress, ct).ConfigureAwait(false);
+    public Task<string?> ReadLinkAsync(string remotePath, CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        string normalized = RemotePathHelper.NormalizeRemotePath(remotePath);
+        return TryResolveSymlinkTargetAsync(normalized, ct);
     }
 
     public async ValueTask DisposeAsync()
@@ -240,58 +214,70 @@ internal sealed class MultiplexedSftpClient : ContractISftpClient
         }
     }
 
-    internal static async Task CopyWithProgressAsync(
-        Stream source,
-        Stream destination,
-        long initialOffset,
-        IProgress<long>? progress,
-        CancellationToken ct)
+    internal static short ConvertUnixMaskToDecimalOctal(uint unixMode)
     {
-        byte[] buffer = new byte[TransferBufferBytes];
-        long transferred = initialOffset;
-        int read;
-        while ((read = await source.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        uint masked = unixMode & 0x0FFF;
+        int special = (int)((masked >> 9) & 0x7);
+        int owner = (int)((masked >> 6) & 0x7);
+        int group = (int)((masked >> 3) & 0x7);
+        int others = (int)(masked & 0x7);
+        return (short)((special * 1000) + (owner * 100) + (group * 10) + others);
+    }
+
+    private async Task<SftpNodeInfo> LStatNodeAsync(string path, CancellationToken ct)
+    {
+        SftpFileAttributes attrs = await SshNetInteropBridge.LStatAsync(_sftpClient, path, ct).ConfigureAwait(false);
+        return new SftpNodeInfo(attrs.IsDirectory, attrs.IsSymbolicLink);
+    }
+
+    private async Task<IReadOnlyList<SftpChildEntry>> ListChildNodesAsync(string directoryPath, CancellationToken ct)
+    {
+        var children = new List<SftpChildEntry>();
+        await foreach (ISftpFile child in _sftpClient.ListDirectoryAsync(directoryPath, ct).ConfigureAwait(false))
         {
-            await destination.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-            transferred += read;
-            progress?.Report(transferred);
+            if (child.Name is "." or "..")
+            {
+                continue;
+            }
+
+            children.Add(new SftpChildEntry(child.Name, child.IsDirectory, child.IsSymbolicLink));
         }
 
-        await destination.FlushAsync(ct).ConfigureAwait(false);
+        return children;
     }
 
-    private static RemoteFileEntry MapEntry(ISftpFile file)
+    private async Task ApplyOwnerAttributesAsync(string path, int? userId, int? groupId, CancellationToken ct)
     {
-        uint perms = ComputeUnixPermissions(file.Attributes);
-        return new RemoteFileEntry(
-            Name: file.Name,
-            FullPath: file.FullName,
-            IsDirectory: file.IsDirectory,
-            IsSymlink: file.IsSymbolicLink,
-            SymlinkTarget: null,
-            SizeBytes: file.Length,
-            LastModifiedUtc: new DateTimeOffset(DateTime.SpecifyKind(file.LastWriteTimeUtc, DateTimeKind.Utc)),
-            UnixPermissions: perms,
-            Owner: file.UserId.ToString(CultureInfo.InvariantCulture),
-            Group: file.GroupId.ToString(CultureInfo.InvariantCulture));
+        SftpFileAttributes attrs = await SshNetInteropBridge.LStatAsync(_sftpClient, path, ct).ConfigureAwait(false);
+        if (attrs.IsSymbolicLink)
+        {
+            return;
+        }
+
+        if (userId.HasValue)
+        {
+            attrs.UserId = userId.Value;
+        }
+
+        if (groupId.HasValue)
+        {
+            attrs.GroupId = groupId.Value;
+        }
+
+        await SshNetInteropBridge.SetAttributesAsync(_sftpClient, path, attrs, ct).ConfigureAwait(false);
     }
 
-    private static uint ComputeUnixPermissions(SftpFileAttributes a)
+    private async Task<string?> TryResolveSymlinkTargetAsync(string fullPath, CancellationToken ct)
     {
-        uint mode = 0;
-        if (a.IsUIDBitSet) { mode |= 0x0800; }
-        if (a.IsGroupIDBitSet) { mode |= 0x0400; }
-        if (a.IsStickyBitSet) { mode |= 0x0200; }
-        if (a.OwnerCanRead) { mode |= 0x0100; }
-        if (a.OwnerCanWrite) { mode |= 0x0080; }
-        if (a.OwnerCanExecute) { mode |= 0x0040; }
-        if (a.GroupCanRead) { mode |= 0x0020; }
-        if (a.GroupCanWrite) { mode |= 0x0010; }
-        if (a.GroupCanExecute) { mode |= 0x0008; }
-        if (a.OthersCanRead) { mode |= 0x0004; }
-        if (a.OthersCanWrite) { mode |= 0x0002; }
-        if (a.OthersCanExecute) { mode |= 0x0001; }
-        return mode;
+        try
+        {
+            return await SshNetInteropBridge.GetCanonicalPathAsync(_sftpClient, fullPath, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is SshException or IOException)
+        {
+            Debug.WriteLine($"Symlink target resolution failed for '{fullPath}': {ex.Message}");
+            return null;
+        }
     }
 
     private void ThrowIfDisposed() =>

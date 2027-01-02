@@ -103,7 +103,7 @@ internal sealed partial class BoundedSshExecChannel
             && Volatile.Read(ref _remoteChannelAssigned) != 0
             && _session.IsConnected)
         {
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelEofMessage(_remoteChannelNumber));
+            _session.TrySendMessage(new ChannelEofMessage(_remoteChannelNumber));
         }
     }
 

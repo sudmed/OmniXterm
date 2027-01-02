@@ -40,27 +40,49 @@ internal static class SshHostKeyVerifierAdapter
 
         if (check.Status is KnownHostStatus.Revoked or KnownHostStatus.Mismatch)
         {
-            // Hard MITM/revocation block at the protocol layer: notify caller, then unconditionally reject.
-            string expected = check.Status == KnownHostStatus.Revoked
-                ? "REVOKED"
-                : check.ExpectedFingerprint ?? string.Empty;
-            var blockChallenge = new HostKeyChallenge(
-                host,
-                port,
-                args.HostKeyName,
-                check.ReceivedFingerprint,
-                IsKeyMismatch: true,
-                ExpectedFingerprint: expected);
-            _ = hostKeyVerifier(blockChallenge).GetAwaiter().GetResult();
-            args.CanTrust = false;
+            NotifyHardBlock(host, port, args, check, hostKeyVerifier);
             return;
         }
 
-        var tofuChallenge = new HostKeyChallenge(
+        HandleTofuChallenge(store, host, port, args, check.ReceivedFingerprint, hostKeyVerifier, ct);
+    }
+
+    private static void NotifyHardBlock(
+        string host,
+        int port,
+        HostKeyEventArgs args,
+        KnownHostCheckResult check,
+        Func<HostKeyChallenge, Task<HostKeyDecision>> hostKeyVerifier)
+    {
+        // Hard MITM/revocation block at the protocol layer: notify caller, then unconditionally reject.
+        string expected = check.Status == KnownHostStatus.Revoked
+            ? "REVOKED"
+            : check.ExpectedFingerprint ?? string.Empty;
+        var blockChallenge = new HostKeyChallenge(
             host,
             port,
             args.HostKeyName,
             check.ReceivedFingerprint,
+            IsKeyMismatch: true,
+            ExpectedFingerprint: expected);
+        _ = hostKeyVerifier(blockChallenge).GetAwaiter().GetResult();
+        args.CanTrust = false;
+    }
+
+    private static void HandleTofuChallenge(
+        KnownHostsStore store,
+        string host,
+        int port,
+        HostKeyEventArgs args,
+        string receivedFingerprint,
+        Func<HostKeyChallenge, Task<HostKeyDecision>> hostKeyVerifier,
+        CancellationToken ct)
+    {
+        var tofuChallenge = new HostKeyChallenge(
+            host,
+            port,
+            args.HostKeyName,
+            receivedFingerprint,
             IsKeyMismatch: false,
             ExpectedFingerprint: null);
 

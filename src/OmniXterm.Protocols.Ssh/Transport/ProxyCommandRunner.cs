@@ -155,9 +155,8 @@ internal sealed class ProxyCommandSession : IAsyncDisposable
         bool inQuotes = false;
         char quoteChar = '\0';
 
-        for (int i = 0; i < commandLine.Length; i++)
+        foreach (char c in commandLine)
         {
-            char c = commandLine[i];
             if (inQuotes)
             {
                 if (c == quoteChar)
@@ -179,11 +178,7 @@ internal sealed class ProxyCommandSession : IAsyncDisposable
             }
             else if (char.IsWhiteSpace(c))
             {
-                if (current.Length > 0)
-                {
-                    tokens.Add(current.ToString());
-                    current.Clear();
-                }
+                FlushToken(tokens, current);
             }
             else
             {
@@ -191,14 +186,17 @@ internal sealed class ProxyCommandSession : IAsyncDisposable
             }
         }
 
+        FlushToken(tokens, current);
+        return tokens.Count == 0 ? (string.Empty, []) : (tokens[0], tokens.Skip(1).ToList());
+    }
+
+    private static void FlushToken(List<string> tokens, StringBuilder current)
+    {
         if (current.Length > 0)
         {
             tokens.Add(current.ToString());
+            current.Clear();
         }
-
-        return tokens.Count == 0
-            ? (string.Empty, [])
-            : (tokens[0], tokens.Skip(1).ToList());
     }
 
     internal static void ValidateTokenValue(string value, string paramName)

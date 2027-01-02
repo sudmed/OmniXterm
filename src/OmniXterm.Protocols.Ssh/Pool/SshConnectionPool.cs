@@ -295,41 +295,15 @@ public sealed class SshConnectionPool : IAsyncDisposable
 
         if (parentJumpLease is not null)
         {
-            Stream directStream = await parentJumpLease.Session
-                .OpenDirectTcpipStreamAsync(options.Host, targetPort, ct)
-                .ConfigureAwait(false);
-            SocketPairStreamBridge bridge;
-            try
-            {
-                bridge = await SocketPairStreamBridge
-                    .CreateAsync(directStream, disposeStream: true, ct)
-                    .ConfigureAwait(false);
-            }
-            catch
-            {
-                await directStream.DisposeAsync().ConfigureAwait(false);
-                throw;
-            }
-
-            SshClient jumpClient = SshNetInteropBridge.CreateSshClientWithConnector(
-                connInfo,
-                _ => Task.FromResult(bridge.ClientSocket));
-            return (jumpClient, bridge);
+            return await CreateJumpHopClientAsync(connInfo, options.Host, targetPort, parentJumpLease, ct).ConfigureAwait(false);
         }
 
         if (!string.IsNullOrWhiteSpace(options.ProxyCommand))
         {
             ProxyCommandSession proxyCmd = await ProxyCommandSession.StartAsync(
-                options.ProxyCommand,
-                options.Host,
-                targetPort,
-                options.Username,
-                _proxyCommandTrustStore,
-                proxyCommandConsentCallback,
-                ct).ConfigureAwait(false);
-            SshClient cmdClient = SshNetInteropBridge.CreateSshClientWithConnector(
-                connInfo,
-                _ => Task.FromResult(proxyCmd.ClientSocket));
+                options.ProxyCommand, options.Host, targetPort, options.Username,
+                _proxyCommandTrustStore, proxyCommandConsentCallback, ct).ConfigureAwait(false);
+            SshClient cmdClient = SshNetInteropBridge.CreateSshClientWithConnector(connInfo, _ => Task.FromResult(proxyCmd.ClientSocket));
             return (cmdClient, proxyCmd);
         }
 
@@ -342,5 +316,34 @@ public sealed class SshConnectionPool : IAsyncDisposable
         }
 
         return (new SshClient(connInfo), null);
+    }
+
+    private static async Task<(SshClient Client, IAsyncDisposable Bridge)> CreateJumpHopClientAsync(
+        ConnectionInfo connInfo,
+        string host,
+        int targetPort,
+        SshSessionLease parentJumpLease,
+        CancellationToken ct)
+    {
+        Stream directStream = await parentJumpLease.Session
+            .OpenDirectTcpipStreamAsync(host, targetPort, ct)
+            .ConfigureAwait(false);
+        SocketPairStreamBridge bridge;
+        try
+        {
+            bridge = await SocketPairStreamBridge
+                .CreateAsync(directStream, disposeStream: true, ct)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            await directStream.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        SshClient jumpClient = SshNetInteropBridge.CreateSshClientWithConnector(
+            connInfo,
+            _ => Task.FromResult(bridge.ClientSocket));
+        return (jumpClient, bridge);
     }
 }

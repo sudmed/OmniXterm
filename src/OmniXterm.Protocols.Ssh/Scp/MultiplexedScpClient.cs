@@ -7,22 +7,33 @@ namespace OmniXterm.Protocols.Ssh.Scp;
 
 internal sealed class MultiplexedScpClient : IScpClient
 {
-    private readonly ScpClient _scpClient;
-    private readonly SshSessionLease _lease;
+    private readonly IMultiplexedScpBackend _scpClient;
+    private readonly IAsyncDisposable _lease;
+    private readonly Func<bool> _isLeaseConnected;
     private int _disposed;
 
     public MultiplexedScpClient(ScpClient scpClient, SshSessionLease lease)
+        : this(new SshNetScpBackend(scpClient), lease, () => lease.IsConnected)
+    {
+    }
+
+    internal MultiplexedScpClient(
+        IMultiplexedScpBackend scpClient,
+        IAsyncDisposable lease,
+        Func<bool> isLeaseConnected)
     {
         ArgumentNullException.ThrowIfNull(scpClient);
         ArgumentNullException.ThrowIfNull(lease);
+        ArgumentNullException.ThrowIfNull(isLeaseConnected);
 
         scpClient.RemotePathTransformation = ScpPathSanitizer.RequiredTransformation;
         _scpClient = scpClient;
         _lease = lease;
+        _isLeaseConnected = isLeaseConnected;
     }
 
     public bool IsConnected =>
-        Volatile.Read(ref _disposed) == 0 && _scpClient.IsConnected && _lease.IsConnected;
+        Volatile.Read(ref _disposed) == 0 && _scpClient.IsConnected && _isLeaseConnected();
 
     internal IRemotePathTransformation ActiveTransformation => _scpClient.RemotePathTransformation;
 

@@ -386,8 +386,8 @@
         "Code coverage >= 85% for Core, Terminal.Core, and Protocols.Ssh; dotnet format and size audit pass with 0 violations",
         "MANDATORY ORCHESTRATOR STOP CHECKPOINT at end of Milestone M3"
       ],
-      "status": "pending",
-      "retries": 0
+      "status": "done",
+      "retries": 1
     },
 
     {

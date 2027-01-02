@@ -49,6 +49,8 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
     private readonly Lazy<RemoteFileEditSyncService> _remoteFileEditSyncService;
     private readonly Lazy<IHostHealthMonitorFactory> _hostHealthMonitorFactory;
     private readonly Lazy<HostHealthFleetRegistry> _hostHealthFleetRegistry;
+    private readonly Lazy<SshConnectionPool> _sshConnectionPool;
+    private readonly Lazy<ISshTransportFactory> _sshTransportFactory;
     private Func<DirectTransferSecurityWarning, Task<bool>>? _directTransferConfirmer;
     private readonly CancellationTokenSource _rootCts = new();
     private int _disposed;
@@ -92,8 +94,8 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
         (_sshKeyService, _builtInVaultSshAgent, _sshAgentBridge, _transferSessionRegistry, _remoteToRemoteTransferService, _transferQueue, _remoteFileEditSyncService) =
             CreateLazySshAndTransferServices();
         (_hostHealthMonitorFactory, _hostHealthFleetRegistry) = CreateLazyHostHealthServices();
-        SshConnectionPool = new SshConnectionPool(ProxyCommandTrustStore, sshAgentProvider: () => SshAgent);
-        SshTransportFactory = Options.SshTransportFactory ?? new SshNetTransportFactory(SshConnectionPool);
+        _sshConnectionPool = new Lazy<SshConnectionPool>(() => new SshConnectionPool(ProxyCommandTrustStore, sshAgentProvider: () => SshAgent));
+        _sshTransportFactory = new Lazy<ISshTransportFactory>(() => Options.SshTransportFactory ?? new SshNetTransportFactory(_sshConnectionPool.Value));
         WindowCoordinator = Options.WindowCoordinator ?? new WorkspaceWindowCoordinator(CreateTornOffWindow);
     }
 
@@ -155,9 +157,9 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
 
     public IPtySessionFactory PtySessionFactory { get; }
 
-    public SshConnectionPool SshConnectionPool { get; }
+    public SshConnectionPool SshConnectionPool => _sshConnectionPool.Value;
 
-    public ISshTransportFactory SshTransportFactory { get; }
+    public ISshTransportFactory SshTransportFactory => _sshTransportFactory.Value;
 
     public TransferSessionRegistry TransferSessionRegistry => _transferSessionRegistry.Value;
 
@@ -287,7 +289,11 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
         }
 
         _rootCts.Cancel();
-        await SshConnectionPool.DisposeAsync().ConfigureAwait(false);
+        if (_sshConnectionPool.IsValueCreated)
+        {
+            await _sshConnectionPool.Value.DisposeAsync().ConfigureAwait(false);
+        }
+
         await DisposeLazySshAgentsAsync().ConfigureAwait(false);
         DisposeSyncMembers();
     }
@@ -304,7 +310,11 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
         {
             _ = Task.Run(async () =>
             {
-                await SshConnectionPool.DisposeAsync().ConfigureAwait(false);
+                if (_sshConnectionPool.IsValueCreated)
+                {
+                    await _sshConnectionPool.Value.DisposeAsync().ConfigureAwait(false);
+                }
+
                 await DisposeLazySshAgentsAsync().ConfigureAwait(false);
             }).Wait(TimeSpan.FromSeconds(2));
         }

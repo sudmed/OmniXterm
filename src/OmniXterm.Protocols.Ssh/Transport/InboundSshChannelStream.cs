@@ -12,7 +12,7 @@ internal sealed class InboundSshChannelStream : Stream
     private const uint LocalMaxPacketSize = 32_768;
     private const uint WindowAdjustThreshold = 256 * 1024;
 
-    private readonly Session _session;
+    private readonly ISshChannelSession _session;
     private readonly uint _localChannelNumber;
     private readonly uint _remoteChannelNumber;
     private readonly uint _remoteMaxPacketSize;
@@ -30,7 +30,7 @@ internal sealed class InboundSshChannelStream : Stream
     private int _closed;
 
     private InboundSshChannelStream(
-        Session session,
+        ISshChannelSession session,
         uint localChannelNumber,
         uint remoteChannelNumber,
         uint remoteInitialWindow,
@@ -43,9 +43,14 @@ internal sealed class InboundSshChannelStream : Stream
         _remoteMaxPacketSize = Math.Max(1024u, remoteMaxPacketSize);
     }
 
-    public static InboundSshChannelStream Accept(Session session, ChannelOpenMessage openMessage)
+    public static InboundSshChannelStream Accept(Session session, ChannelOpenMessage openMessage) =>
+        Accept(new SshNetChannelSessionAdapter(session), openMessage);
+
+    public static InboundSshChannelStream Accept(ISshChannelSession session, ChannelOpenMessage openMessage)
     {
-        uint localChannel = SshNetInteropBridge.AllocateChannelNumber(session);
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(openMessage);
+        uint localChannel = session.AllocateChannelNumber();
         var stream = new InboundSshChannelStream(
             session,
             localChannel,
@@ -54,13 +59,21 @@ internal sealed class InboundSshChannelStream : Stream
             openMessage.MaximumPacketSize);
 
         stream.SubscribeSessionEvents();
-        SshNetInteropBridge.SendMessage(
-            session,
-            new ChannelOpenConfirmationMessage(
-                openMessage.LocalChannelNumber,
-                InitialLocalWindowSize,
-                LocalMaxPacketSize,
-                localChannel));
+        try
+        {
+            session.SendMessage(
+                new ChannelOpenConfirmationMessage(
+                    openMessage.LocalChannelNumber,
+                    InitialLocalWindowSize,
+                    LocalMaxPacketSize,
+                    localChannel));
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+
         return stream;
     }
 
@@ -118,7 +131,7 @@ internal sealed class InboundSshChannelStream : Stream
             uint toSend = Interlocked.Exchange(ref _pendingWindowAdjust, 0);
             if (toSend > 0)
             {
-                SshNetInteropBridge.TrySendMessage(_session, new ChannelWindowAdjustMessage(_remoteChannelNumber, toSend));
+                _session.TrySendMessage(new ChannelWindowAdjustMessage(_remoteChannelNumber, toSend));
             }
         }
 
@@ -145,33 +158,7 @@ internal sealed class InboundSshChannelStream : Stream
         {
             await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             lockHeld = true;
-
-            int offset = 0;
-            while (offset < buffer.Length)
-            {
-                ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
-                if (Volatile.Read(ref _remoteClosed) != 0 || !_session.IsConnected)
-                {
-                    throw new IOException("Inbound SSH channel or session is closed.");
-                }
-
-                long window = Volatile.Read(ref _remoteWindowSize);
-                if (window <= 0)
-                {
-                    await _windowAvailable.WaitAsync(cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-
-                int take = (int)Math.Min(Math.Min(buffer.Length - offset, _remoteMaxPacketSize), window);
-                if (Interlocked.CompareExchange(ref _remoteWindowSize, window - take, window) != window)
-                {
-                    continue;
-                }
-
-                byte[] chunk = buffer.Slice(offset, take).ToArray();
-                SshNetInteropBridge.SendMessage(_session, new ChannelDataMessage(_remoteChannelNumber, chunk));
-                offset += take;
-            }
+            await WriteChunksLockedAsync(buffer, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -181,6 +168,36 @@ internal sealed class InboundSshChannelStream : Stream
             }
 
             ExitWrite();
+        }
+    }
+
+    private async ValueTask WriteChunksLockedAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+    {
+        int offset = 0;
+        while (offset < buffer.Length)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
+            if (Volatile.Read(ref _remoteClosed) != 0 || !_session.IsConnected)
+            {
+                throw new IOException("Inbound SSH channel or session is closed.");
+            }
+
+            long window = Volatile.Read(ref _remoteWindowSize);
+            if (window <= 0)
+            {
+                await _windowAvailable.WaitAsync(cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            int take = (int)Math.Min(Math.Min(buffer.Length - offset, _remoteMaxPacketSize), window);
+            if (Interlocked.CompareExchange(ref _remoteWindowSize, window - take, window) != window)
+            {
+                continue;
+            }
+
+            byte[] chunk = buffer.Slice(offset, take).ToArray();
+            _session.SendMessage(new ChannelDataMessage(_remoteChannelNumber, chunk));
+            offset += take;
         }
     }
 
@@ -206,8 +223,8 @@ internal sealed class InboundSshChannelStream : Stream
         _inbound.Writer.TryComplete();
         if (disposing && _session.IsConnected)
         {
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelEofMessage(_remoteChannelNumber));
-            SshNetInteropBridge.TrySendMessage(_session, new ChannelCloseMessage(_remoteChannelNumber));
+            _session.TrySendMessage(new ChannelEofMessage(_remoteChannelNumber));
+            _session.TrySendMessage(new ChannelCloseMessage(_remoteChannelNumber));
         }
 
         Volatile.Write(ref _remoteClosed, 1);

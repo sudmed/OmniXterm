@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Protocols"
+        x:Class="OmniXterm.UI.Views.Dialogs.SshAuthPromptDialog"
+        x:DataType="vm:SshAuthPromptViewModel"
+        Classes="desktop-dialog"
+        Title="{Binding DialogTitle}"
+        Width="420"
+        SizeToContent="Height"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="14" Spacing="10">
+    <TextBlock IsVisible="{Binding HasEndpointLabel}"
+               Text="{Binding EndpointLabel}"
+               FontSize="11"
+               FontFamily="Cascadia Code, Consolas, monospace"
+               Foreground="#8B949E" />
+
+    <StackPanel Spacing="4">
+      <TextBlock x:Name="SshAuthPromptLabel"
+                 AutomationProperties.AutomationId="SshAuthPromptLabel"
+                 Text="{Binding PromptText}"
+                 FontSize="12"
+                 Foreground="#E6EDF3"
+                 TextWrapping="Wrap" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <TextBox x:Name="SshAuthResponseBox"
+                 Grid.Column="0"
+                 AutomationProperties.AutomationId="SshAuthResponseBox"
+                 Text="{Binding Response}"
+                 PasswordChar="{Binding PasswordMaskChar}"
+                 Watermark="Enter authentication response" />
+        <Button x:Name="ToggleRevealSshAuthButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="ToggleRevealSshAuthButton"
+                IsVisible="{Binding ShowRevealToggle}"
+                ToolTip.Tip="{Binding RevealTooltip}"
+                Width="28"
+                Height="28"
+                MinHeight="28"
+                Padding="0"
+                Click="OnToggleRevealClick">
+          <PathIcon Data="{Binding RevealIconGeometry}"
+                    Width="14"
+                    Height="14"
+                    Foreground="#C9D1D9" />
+        </Button>
+      </Grid>
+    </StackPanel>
+
+    <CheckBox x:Name="SavePasswordToVaultCheckBox"
+              AutomationProperties.AutomationId="SavePasswordToVaultCheckBox"
+              IsVisible="{Binding CanSaveToVault}"
+              IsChecked="{Binding SaveToVault}"
+              Content="Save password to Vault"
+              FontSize="12"
+              Foreground="#C9D1D9" />
+
+    <Border Height="1" Background="#30363D" Margin="0,2,0,0" />
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button x:Name="CancelSshAuthButton"
+              AutomationProperties.AutomationId="CancelSshAuthButton"
+              Content="Cancel"
+              IsCancel="True"
+              MinWidth="80"
+              Click="OnCancelClick" />
+      <Button x:Name="SubmitSshAuthButton"
+              AutomationProperties.AutomationId="SubmitSshAuthButton"
+              Classes="primary"
+              Content="Continue"
+              IsDefault="True"
+              MinWidth="96"
+              Click="OnSubmitClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

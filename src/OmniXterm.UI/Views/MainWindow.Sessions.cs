@@ -260,13 +260,19 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (session.Protocol == ProtocolType.Ssh)
+        {
+            _ = LaunchSshSessionAsync(session, effective);
+            return;
+        }
+
         string envBadge = SessionTreeProjectionBuilder.ResolveEnvironmentBadge(effective.Tags);
         string guardPrefix = string.IsNullOrEmpty(envBadge) ? string.Empty : $"[{envBadge} GUARD] ";
         string userPrefix = string.IsNullOrWhiteSpace(effective.Username) ? string.Empty : $"{effective.Username}@";
         string endpoint = effective.Port > 0 ? $"{userPrefix}{effective.Host}:{effective.Port}" : $"{userPrefix}{effective.Host}";
 
         SetStatus(
-            $"{guardPrefix}Session '{effective.Name}' ({effective.Protocol} -> {endpoint}) loaded; remote transport activates in Milestone 3.");
+            $"{guardPrefix}Session '{effective.Name}' ({effective.Protocol} -> {endpoint}) transport is not yet activated.");
     }
 
     private LocalShellInfo? FindMatchingLocalShell(SessionDefinition session)
@@ -332,76 +338,6 @@ public sealed partial class MainWindow
         if (DataContext is MainWindowViewModel vm)
         {
             vm.StatusText = message;
-        }
-    }
-
-    private void OnToggleSidebarClick(object? sender, RoutedEventArgs e) => ToggleSidebarCollapsed();
-
-    private void OnActivitySessionsClick(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainWindowViewModel { SessionTree: { } tree } vm)
-        {
-            tree.SetFilterMode(SessionTreeFilterMode.All);
-            vm.RefreshActivityRailState();
-        }
-    }
-
-    private void OnActivityFavoritesClick(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainWindowViewModel { SessionTree: { } tree } vm)
-        {
-            tree.SetFilterMode(SessionTreeFilterMode.Favorites);
-            vm.RefreshActivityRailState();
-        }
-    }
-
-    private void OnActivityHomeClick(object? sender, RoutedEventArgs e)
-    {
-        SetHomeViewVisible(!IsHomeViewVisible);
-    }
-
-    private void OnHomeStartLocalTerminalRequested()
-    {
-        SetHomeViewVisible(false);
-        if (WorkspaceHost.SelectedDefaultShell is { } shell)
-        {
-            WorkspaceHost.OpenShellTab(shell);
-        }
-        else
-        {
-            WorkspaceHost.CreateNewTab();
-        }
-    }
-
-    private void OnStatusImportClick(object? sender, RoutedEventArgs e) => OnSessionTreeImportRequested();
-
-    private void OnStatusVaultClick(object? sender, RoutedEventArgs e) =>
-        _ = RunDialogSafeAsync(OpenVaultDialogAsync);
-
-    private void OnSessionTreeNewSessionRequested(string? folderId) =>
-        _ = RunDialogSafeAsync(() => OpenNewSessionDialogAsync(folderId));
-
-    private void OnSessionTreeNewFolderRequested(string? parentId) =>
-        _ = RunDialogSafeAsync(() => OpenNewFolderDialogAsync(parentId));
-
-    private void OnSessionTreeEditNodeRequested(SessionTreeNodeViewModel node) =>
-        _ = RunDialogSafeAsync(() => OpenEditNodeDialogAsync(node));
-
-    private void OnSessionTreeRenameNodeRequested(SessionTreeNodeViewModel node) =>
-        _ = RunDialogSafeAsync(() => OpenRenameNodeDialogAsync(node));
-
-    private void OnSessionTreeImportRequested() => _ = RunDialogSafeAsync(OpenImportSessionsDialogAsync);
-
-    private async Task RunDialogSafeAsync(Func<Task> action)
-    {
-        try
-        {
-            await action().ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Dialog operation failed: {ex.Message}");
-            SetStatus($"Operation failed: {ex.Message}");
         }
     }
 }

@@ -1,0 +1,127 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Protocols"
+        x:Class="OmniXterm.UI.Views.Dialogs.HostKeyVerificationDialog"
+        x:DataType="vm:HostKeyVerificationViewModel"
+        Classes="desktop-dialog"
+        Title="{Binding DialogTitle}"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="14" Spacing="10">
+    <Border IsVisible="{Binding IsKeyMismatch}"
+            Background="#3B1518"
+            BorderBrush="#F85149"
+            BorderThickness="1"
+            CornerRadius="3"
+            Padding="10,8">
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="MitmWarningHeaderText"
+                   AutomationProperties.AutomationId="MitmWarningHeaderText"
+                   Text="{Binding HeaderText}"
+                   FontSize="12"
+                   FontWeight="Bold"
+                   Foreground="#FFD8D6" />
+        <TextBlock Text="{Binding DescriptionText}"
+                   FontSize="11"
+                   Foreground="#FFD8D6"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <StackPanel IsVisible="{Binding CanAccept}" Spacing="4">
+      <TextBlock x:Name="TofuHeaderText"
+                 AutomationProperties.AutomationId="TofuHeaderText"
+                 Text="{Binding HeaderText}"
+                 FontSize="13"
+                 FontWeight="SemiBold"
+                 Foreground="#E6EDF3" />
+      <TextBlock Text="{Binding DescriptionText}"
+                 FontSize="12"
+                 Foreground="#8B949E"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Border Background="#161B22"
+            BorderBrush="#30363D"
+            BorderThickness="1"
+            CornerRadius="3"
+            Padding="10,8">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
+          <TextBlock Grid.Column="0" Text="Host:" FontSize="11" Foreground="#8B949E" />
+          <TextBlock x:Name="HostKeyEndpointText"
+                     AutomationProperties.AutomationId="HostKeyEndpointText"
+                     Grid.Column="1"
+                     Text="{Binding Endpoint}"
+                     FontSize="11"
+                     FontWeight="SemiBold"
+                     Foreground="#E6EDF3" />
+        </Grid>
+
+        <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
+          <TextBlock Grid.Column="0" Text="Key Algorithm:" FontSize="11" Foreground="#8B949E" />
+          <TextBlock x:Name="HostKeyAlgorithmText"
+                     AutomationProperties.AutomationId="HostKeyAlgorithmText"
+                     Grid.Column="1"
+                     Text="{Binding Algorithm}"
+                     FontSize="11"
+                     FontFamily="Cascadia Code, Consolas, monospace"
+                     Foreground="#C9D1D9" />
+        </Grid>
+
+        <StackPanel Spacing="2" IsVisible="{Binding IsKeyMismatch}">
+          <TextBlock Text="Expected Fingerprint (known_hosts):" FontSize="11" Foreground="#8B949E" />
+          <SelectableTextBlock x:Name="ExpectedFingerprintText"
+                               AutomationProperties.AutomationId="ExpectedFingerprintText"
+                               Text="{Binding ExpectedFingerprint}"
+                               FontSize="11"
+                               FontFamily="Cascadia Code, Consolas, monospace"
+                               Foreground="#7EE787"
+                               TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="2">
+          <TextBlock Text="Received SHA-256 Fingerprint:" FontSize="11" Foreground="#8B949E" />
+          <SelectableTextBlock x:Name="ReceivedFingerprintText"
+                               AutomationProperties.AutomationId="ReceivedFingerprintText"
+                               Text="{Binding ReceivedFingerprint}"
+                               FontSize="11"
+                               FontFamily="Cascadia Code, Consolas, monospace"
+                               Foreground="#FFA657"
+                               TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Height="1" Background="#30363D" Margin="0,2,0,0" />
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button x:Name="RejectHostKeyButton"
+              AutomationProperties.AutomationId="RejectHostKeyButton"
+              Content="Disconnect"
+              IsCancel="True"
+              MinWidth="90"
+              Click="OnRejectClick" />
+      <Button x:Name="AcceptOnceHostKeyButton"
+              AutomationProperties.AutomationId="AcceptOnceHostKeyButton"
+              Content="Accept Once"
+              IsVisible="{Binding CanAccept}"
+              MinWidth="95"
+              Click="OnAcceptOnceClick" />
+      <Button x:Name="AcceptAndSaveHostKeyButton"
+              AutomationProperties.AutomationId="AcceptAndSaveHostKeyButton"
+              Classes="primary"
+              Content="Accept &amp; Save"
+              IsVisible="{Binding CanAccept}"
+              IsDefault="{Binding CanAccept}"
+              MinWidth="110"
+              Click="OnAcceptAndSaveClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

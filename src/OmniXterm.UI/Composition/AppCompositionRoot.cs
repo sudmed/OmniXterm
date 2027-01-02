@@ -13,6 +13,8 @@ using OmniXterm.Core.Sessions.OpenSsh;
 using OmniXterm.Protocols.Local.ConPty;
 using OmniXterm.Protocols.Local.Security;
 using OmniXterm.Protocols.Local.Shells;
+using OmniXterm.Protocols.Ssh;
+using OmniXterm.Protocols.Ssh.Pool;
 using OmniXterm.Terminal.Core.Scrollback;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.ViewModels;
@@ -22,7 +24,7 @@ using OmniXterm.UI.Views;
 
 namespace OmniXterm.UI.Composition;
 
-public sealed class AppCompositionRoot : IDisposable, IAsyncDisposable
+public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
 {
     private const string QuickUnlockFileName = "vault.quickunlock.bin";
 
@@ -75,6 +77,8 @@ public sealed class AppCompositionRoot : IDisposable, IAsyncDisposable
 
         LocalShellDetector = Options.ShellDetector ?? new WindowsLocalShellDetector();
         PtySessionFactory = Options.PtySessionFactory ?? new ConPtySessionFactory();
+        SshConnectionPool = new SshConnectionPool(ProxyCommandTrustStore);
+        SshTransportFactory = Options.SshTransportFactory ?? new SshNetTransportFactory(SshConnectionPool);
         WindowCoordinator = Options.WindowCoordinator ?? new WorkspaceWindowCoordinator(CreateTornOffWindow);
     }
 
@@ -129,6 +133,10 @@ public sealed class AppCompositionRoot : IDisposable, IAsyncDisposable
     public ILocalShellDetector LocalShellDetector { get; }
 
     public IPtySessionFactory PtySessionFactory { get; }
+
+    public SshConnectionPool SshConnectionPool { get; }
+
+    public ISshTransportFactory SshTransportFactory { get; }
 
     public WorkspaceWindowCoordinator WindowCoordinator { get; }
 
@@ -209,10 +217,16 @@ public sealed class AppCompositionRoot : IDisposable, IAsyncDisposable
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        Dispose();
-        return ValueTask.CompletedTask;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        _rootCts.Cancel();
+        await SshConnectionPool.DisposeAsync().ConfigureAwait(false);
+        DisposeSyncMembers();
     }
 
     public void Dispose()
@@ -223,6 +237,20 @@ public sealed class AppCompositionRoot : IDisposable, IAsyncDisposable
         }
 
         _rootCts.Cancel();
+        try
+        {
+            _ = Task.Run(() => SshConnectionPool.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Ignoring SSH pool sync disposal timeout/error: {ex.Message}");
+        }
+
+        DisposeSyncMembers();
+    }
+
+    private void DisposeSyncMembers()
+    {
         OpenSshConfigWatcher.Dispose();
         VaultService.Dispose();
         KeePassProvider?.Dispose();
@@ -235,103 +263,5 @@ public sealed class AppCompositionRoot : IDisposable, IAsyncDisposable
         _localTrustStore.Dispose();
         SecretRedactor.ClearRegisteredSecrets();
         _rootCts.Dispose();
-    }
-
-    private static IAppDataPathResolver CreatePathResolver(AppCompositionOptions options)
-    {
-        string baseDir = string.IsNullOrWhiteSpace(options.BaseDirectory)
-            ? AppContext.BaseDirectory
-            : Path.GetFullPath(options.BaseDirectory);
-
-        return new AppDataPathResolver(
-            baseDir,
-            options.RoamingAppDataDirectory,
-            options.LocalAppDataDirectory);
-    }
-
-    private static ISystemLockMonitor? CreateSystemLockMonitor(
-        AppCompositionOptions options,
-        out bool ownsMonitor)
-    {
-        if (options.SystemLockMonitor is not null)
-        {
-            ownsMonitor = false;
-            return options.SystemLockMonitor;
-        }
-
-        if (options.EnableSystemLockMonitor && OperatingSystem.IsWindows())
-        {
-            ownsMonitor = true;
-            return new WindowsSystemLockMonitor();
-        }
-
-        ownsMonitor = false;
-        return null;
-    }
-
-    private IVaultService CreateVaultService(AppCompositionOptions options)
-    {
-        var vaultOptions = new VaultOptions(
-            VaultFilePath: Paths.VaultFilePath,
-            QuickUnlockKeyFilePath: PathResolver.GetConfigFilePath(QuickUnlockFileName),
-            IdleLockTimeout: options.VaultIdleLockTimeout,
-            Argon2MemoryKiB: options.VaultArgon2MemoryKiB,
-            Argon2Iterations: options.VaultArgon2Iterations,
-            Argon2Parallelism: options.VaultArgon2Parallelism);
-
-        return new VaultService(
-            vaultOptions,
-            DataProtector,
-            PlatformUnlockProvider,
-            SystemLockMonitor,
-            options.TimeProvider);
-    }
-
-    private static IKeePassSecretProvider? CreateKeePassProvider(AppCompositionOptions options) =>
-        !string.IsNullOrWhiteSpace(options.KeePassDatabasePath)
-            ? new KeePassKdbx4SecretProvider(
-                new KeePassProviderOptions(options.KeePassDatabasePath, options.KeePassKeyFilePath))
-            : null;
-
-    private void ConfigureScrollbackSecurity()
-    {
-        if (OperatingSystem.IsWindows() && AclProtector is not null)
-        {
-            ScrollbackSecurityDefaults.RegisterAclProtector(AclProtector);
-        }
-
-        ScrollbackSecurityDefaults.SetDefaultSpillDirectory(ScrollbackDirectory);
-        _ = ScrollbackOrphanCleaner.CleanupOrphanFiles(ScrollbackDirectory);
-    }
-
-    private ISecretResolver BuildSecretResolver()
-    {
-        var providers = new List<ISecretProvider>
-        {
-            VaultService,
-            WindowsCredentialProvider,
-            CliHookProvider,
-        };
-
-        if (KeePassProvider is not null)
-        {
-            providers.Add(KeePassProvider);
-        }
-
-        return new SecretResolver(providers, SecretRedactor);
-    }
-
-    private MainWindow CreateTornOffWindow(MainWindow sourceWindow, WorkspaceTab detachedTab)
-    {
-        MainWindow window = CreateMainWindow(detachedTab);
-        if (sourceWindow.Workspace.DetectedShells.Count > 0)
-        {
-            window.Workspace.ApplyShellSnapshot(
-                sourceWindow.Workspace.DetectedShells,
-                sourceWindow.Workspace.SelectedDefaultShell);
-        }
-
-        window.Workspace.AutoStartPaneSessions = sourceWindow.Workspace.AutoStartPaneSessions;
-        return window;
     }
 }

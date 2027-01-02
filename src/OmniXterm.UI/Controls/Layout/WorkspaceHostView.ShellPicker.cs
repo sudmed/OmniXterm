@@ -75,6 +75,23 @@ public sealed partial class WorkspaceHostView
         return CreateNewTab(title: shell.DisplayName, select: select, shell: shell);
     }
 
+    public WorkspaceTab CreateRemoteTab(string title, bool select = true)
+    {
+        ThrowIfDisposed();
+
+        int number = Interlocked.Increment(ref _tabCounter);
+        string resolvedTitle = !string.IsNullOrWhiteSpace(title) ? title : $"SSH {number}";
+        var tab = new WorkspaceTab(
+            title: resolvedTitle,
+            treeService: _treeService,
+            terminalHostFactory: TerminalHostFactory,
+            paneInitialized: OnRemotePaneInitialized,
+            initialShell: null);
+
+        AddExistingTab(tab, select);
+        return tab;
+    }
+
     public string SplitActivePaneWithShell(
         SplitOrientation orientation,
         LocalShellInfo shell,
@@ -113,6 +130,17 @@ public sealed partial class WorkspaceHostView
 
         _sessionManager.ConfigurePaneHost(host, explicitShell);
         _ = _sessionManager.BeginStartPaneSession(host, explicitShell);
+    }
+
+    private void OnRemotePaneInitialized(TerminalHostView host, LocalShellInfo? _)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _sessionManager.ConfigurePaneHost(host, explicitShell: null);
+        _sessionManager.MarkHostExternallyManaged(host);
     }
 
     private void OnDetectedShellsChanged(IReadOnlyList<LocalShellInfo> shells)

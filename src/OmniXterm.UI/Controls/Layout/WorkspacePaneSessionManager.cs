@@ -109,6 +109,12 @@ internal sealed partial class WorkspacePaneSessionManager
         return detectionTask;
     }
 
+    public void MarkHostExternallyManaged(TerminalHostView host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        _startedHosts.TryAdd(host, StartedMarker);
+    }
+
     public Task BeginStartPaneSession(TerminalHostView host, LocalShellInfo? explicitShell = null)
     {
         ArgumentNullException.ThrowIfNull(host);

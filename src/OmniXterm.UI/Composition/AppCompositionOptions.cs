@@ -45,6 +45,10 @@ public sealed record AppCompositionOptions
 
     public IPtySessionFactory? PtySessionFactory { get; init; }
 
+    public ISshTransportFactory? SshTransportFactory { get; init; }
+
+    public string? KnownHostsPath { get; init; }
+
     public Func<string, TerminalHostView>? TerminalHostFactory { get; init; }
 
     public IDataProtector? DataProtector { get; init; }

@@ -1,4 +1,7 @@
+using System.Runtime.CompilerServices;
 using Renci.SshNet;
+
+[assembly: InternalsVisibleTo("OmniXterm.UnitTests")]
 
 namespace OmniXterm.Protocols.Ssh;
 

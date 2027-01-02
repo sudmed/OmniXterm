@@ -81,6 +81,7 @@ public sealed partial class MainWindow
 
         _ = SyncSftpToActiveTerminalHostAsync();
         _ = targetWindow.SyncSftpToActiveTerminalHostAsync();
+        TransferSessionHealthFocus(tab, targetWindow);
     }
 
     private void OnSshHostWorkingDirectoryChanged(
@@ -154,6 +155,7 @@ public sealed partial class MainWindow
         }
 
         await ClearSftpSelectionIfBoundAsync(binding).ConfigureAwait(false);
+        await UnregisterSessionHealthAsync(binding).ConfigureAwait(false);
 
         if (_compositionRoot is not null)
         {

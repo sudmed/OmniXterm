@@ -38,4 +38,5 @@ public static class ProtocolOptionKeys
     public const string EnableCredSspSupport = "enable_credssp_support";
     public const string RedirectClipboard = "redirect_clipboard";
     public const string RedirectDrives = "redirect_drives";
+    public const string HostHealthMonitor = "host_health_monitor";
 }

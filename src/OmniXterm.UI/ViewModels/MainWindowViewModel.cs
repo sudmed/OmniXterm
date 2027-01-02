@@ -2,6 +2,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OmniXterm.Contracts;
 using OmniXterm.Core;
+using OmniXterm.UI.ViewModels.Health;
 using OmniXterm.UI.ViewModels.Sessions;
 using OmniXterm.UI.ViewModels.Sftp;
 
@@ -40,10 +41,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public MainWindowViewModel(
         SessionTreeViewModel? sessionTree = null,
-        SftpBrowserViewModel? sftpBrowser = null)
+        SftpBrowserViewModel? sftpBrowser = null,
+        HostHealthBarViewModel? hostHealthBar = null)
     {
         SessionTree = sessionTree;
         SftpBrowser = sftpBrowser;
+        HostHealthBar = hostHealthBar ?? new HostHealthBarViewModel();
         if (SessionTree is not null)
         {
             SessionTree.StatusMessageChanged += OnSessionTreeStatusMessageChanged;
@@ -58,6 +61,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public SessionTreeViewModel? SessionTree { get; }
 
     public SftpBrowserViewModel? SftpBrowser { get; }
+
+    public HostHealthBarViewModel HostHealthBar { get; }
+
+    public bool IsHostHealthPolicyAllowed => !HostHealthBar.IsPolicyDisabled;
 
     public string SidebarToggleLabel => IsSidebarCollapsed
         ? (IsSftpPanelActive ? "▶ SFTP" : "▶ Sessions")

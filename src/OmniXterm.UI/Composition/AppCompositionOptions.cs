@@ -83,5 +83,9 @@ public sealed record AppCompositionOptions
 
     public ISessionLoggerFactory? SessionLoggerFactory { get; init; }
 
+    public IHostHealthMonitorFactory? HostHealthMonitorFactory { get; init; }
+
+    public TimeSpan? HostHealthPollInterval { get; init; }
+
     public TimeProvider? TimeProvider { get; init; }
 }

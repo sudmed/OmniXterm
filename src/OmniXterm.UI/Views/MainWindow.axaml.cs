@@ -124,6 +124,7 @@ public sealed partial class MainWindow : Window
         WireWorkspaceEvents();
         WireSessionTreeEvents();
         WireSftpEvents();
+        WireHostHealthEvents();
         InitializeSidebarShells();
         _lastActiveTerminalHost = InitializeInitialWorkspaceTab(initialTab);
         _coordinator.RegisterWindow(this);
@@ -265,6 +266,7 @@ public sealed partial class MainWindow : Window
         UnwireWorkspaceEvents();
         UnwireSessionTreeEvents();
         UnwireSftpEvents();
+        UnwireHostHealthEvents();
         WorkspaceHost.DisposeSyncResources();
         DisposeViewModel();
         _lifetimeCts.Dispose();
@@ -328,6 +330,7 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
+            UnwireHostHealthEvents();
             _isShutdownComplete = true;
             DisposeViewModel();
             _lifetimeCts.Dispose();

@@ -99,6 +99,7 @@ public sealed partial class MainWindow
     {
         StatusBarChrome.IsVisible = !isFocusMode;
         UpdateSidebarLayout();
+        SyncHostHealthBarToActiveTerminalHost();
     }
 
     private void OnTabTearOffRequested(WorkspaceTab tab, PixelPoint? screenPoint)

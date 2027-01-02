@@ -17,6 +17,13 @@ public sealed record DiskMountHealth(
     long TotalBytes,
     double UsagePercent);
 
+public sealed record NetworkInterfaceHealth(
+    string InterfaceName,
+    double RxBytesPerSecond,
+    double TxBytesPerSecond,
+    long TotalRxBytes,
+    long TotalTxBytes);
+
 public sealed record HostHealthSnapshot(
     string SessionId,
     string HostDisplayName,
@@ -32,7 +39,16 @@ public sealed record HostHealthSnapshot(
     double LatencyMs,
     string? KernelInfo,
     IReadOnlyList<DiskMountHealth> Mounts,
-    string? StatusDetail = null);
+    string? StatusDetail = null,
+    string? Hostname = null,
+    string? OsPrettyName = null,
+    int CpuCoreCount = 0,
+    long SwapUsedBytes = 0,
+    long SwapTotalBytes = 0,
+    double NetworkRxBytesPerSecond = 0,
+    double NetworkTxBytesPerSecond = 0,
+    IReadOnlyList<NetworkInterfaceHealth>? NetworkInterfaces = null,
+    IReadOnlyList<string>? Tags = null);
 
 public interface IHostHealthMonitor : IAsyncDisposable
 {
@@ -44,5 +60,16 @@ public interface IHostHealthMonitor : IAsyncDisposable
 
     Task StopAsync(CancellationToken ct = default);
 
+    Task RefreshNowAsync(CancellationToken ct = default);
+
     event Action<HostHealthSnapshot>? SnapshotUpdated;
+}
+
+public interface IHostHealthMonitorFactory
+{
+    IHostHealthMonitor Create(
+        string sessionId,
+        string hostDisplayName,
+        ISshTransport transport,
+        IReadOnlyList<string>? tags = null);
 }

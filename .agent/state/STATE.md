@@ -3,8 +3,8 @@
 - **Project:** OmniXterm (Windows 10 build 19041+ / Windows 11 x64)
 - **Current Milestone:** M3 (M1 & M2 completed)
 - **Active Task:** none
-- **Last Completed Task:** M3-04
-- **Last Green Main Commit:** `90ede37`
+- **Last Completed Task:** M3-05
+- **Last Green Main Commit:** `e51ba4e`
 - **Known Risks / Blockers:** none
 
 ## Completed Task Log
@@ -35,3 +35,4 @@
 - **M3-02** (`feat/m3-02-ssh-keygen-and-agent-bridge`): Implemented `SshKeyService` generating Ed25519, ECDSA (P-256/384/521), and RSA-2048/4096 keys with OpenSSH/PEM/PKCS#8/PPK v2/v3 conversion and exact `ssh-keygen` SHA-256 fingerprints. Added Windows 10 agent bridge (`OpenSshPipeAgent`, `PageantSshAgent`/`WindowsPageantTransport`, `BuiltInVaultSshAgent`, `CompositeSshAgent`) with per-sign forwarding confirmation (`SshAgentForwardingBridge`, `AgentSignConfirmDialog`) and `SshKeyManagerDialog` UI, verified across 798 unit, 150 UI, and Docker OpenSSH integration tests.
 - **M3-03** (`feat/m3-03-sftp-scp-transfer-queue`): Implemented async multiplexed `MultiplexedSftpClient` (ls with permissions/owner/symlinks, mkdir, rename, chmod/chown, delete, recursive upload/download, streaming remote search, resume) and `MultiplexedScpClient` with `RemotePathTransformation.ShellQuote` and strict path sanitization. Added `RemoteToRemoteTransferService` (in-memory Client-Relay default + explicit opt-in Direct Host-to-Host with security warning) and `TransferQueue` (progress, speed, ETA, pause/cancel/resume, Overwrite/Skip/Rename/OverwriteIfNewer policies), wired in `AppCompositionRoot` and verified across 898 unit, 150 UI, and Docker SFTP/SCP tests.
 - **M3-04** (`feat/m3-04-sftp-sidebar-commander-editor`): Built SFTP Sidebar UI (`SftpSidebarView`, `TransferQueueStripView`, `SftpPermissionsDialog`, `DirectTransferWarningDialog`) auto-opening on SSH connect with OSC 7 (`Osc7PathDecoder`) Follow Terminal Folder and non-intrusive fallback, plus Drag-and-Drop (Windows Explorer <-> remote and remote <-> remote). Added 2-panel MC-style `SftpCommanderWindow` and safe remote editing (`RemoteFileEditSyncService`, `RemoteFileEditorDialog`) with current-user NTFS ACL temp directories, debounced `FileSystemWatcher` atomic upload, optional `.bak` backup, and clean teardown. Verified across unit, Avalonia headless UI, QA security/lifecycle, and Docker SFTP integration tests.
+- **M3-05** (`feat/m3-05-agentless-host-health-monitor`): Implemented opt-in agentless Host Health Monitor (`SshHostHealthMonitor`, `HostHealthProbeCommand`, `HostHealthProbeParser`, `BoundedSshExecChannel`) executing read-only POSIX probes over multiplexed SSH `exec` channels with `<= 2s` timeout, `<= 64 KiB` output cap, zero telemetry, `DisableHostHealthProbes` policy enforcement, and graceful `Unsupported` fallback on non-Linux appliances. Added Avalonia `HostHealthBarView`, `HostOverviewFlyoutView`, and `FleetSummaryDialog` aggregate table wired via `AppCompositionRoot` and `MainWindow.Health.cs`, verified across unit, QA security, headless UI, and Docker OpenSSH integration tests.

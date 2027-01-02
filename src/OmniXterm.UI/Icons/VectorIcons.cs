@@ -116,6 +116,9 @@ public static class VectorIcons
     public static StreamGeometry CloseX { get; } = StreamGeometry.Parse(
         "M3.5,2.5 L8,7 L12.5,2.5 L13.5,3.5 L9,8 L13.5,12.5 L12.5,13.5 L8,9 L3.5,13.5 L2.5,12.5 L7,8 L2.5,3.5 Z");
 
+    public static StreamGeometry HealthPulse { get; } = StreamGeometry.Parse(
+        "M1.5,8.5 L4.5,8.5 L6.2,3.5 L8.6,12.5 L10.5,6.8 L12,8.5 L14.5,8.5 L14.5,9.9 L11.4,9.9 L10.8,9.2 L8.5,14.5 L6.1,6.2 L5.3,9.9 L1.5,9.9 Z");
+
     public static StreamGeometry GetProtocolIcon(ProtocolType protocol) => protocol switch
     {
         ProtocolType.Ssh or ProtocolType.Mosh => ProtocolSsh,

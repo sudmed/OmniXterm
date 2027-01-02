@@ -5,7 +5,8 @@ public sealed record EnterprisePolicy(
     bool DisablePasswordStorage = false,
     bool DisableLegacyProtocols = false,
     bool DisableExternalCliSecretProvider = false,
-    string? ForceSessionLoggingDirectory = null)
+    string? ForceSessionLoggingDirectory = null,
+    bool DisableHostHealthProbes = false)
 {
     public static EnterprisePolicy Default => new();
 }

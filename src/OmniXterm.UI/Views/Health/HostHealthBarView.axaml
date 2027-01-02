@@ -1,0 +1,198 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OmniXterm.UI.ViewModels.Health"
+             xmlns:icons="using:OmniXterm.UI.Icons"
+             xmlns:health="using:OmniXterm.UI.Views.Health"
+             x:Class="OmniXterm.UI.Views.Health.HostHealthBarView"
+             x:DataType="vm:HostHealthBarViewModel"
+             IsVisible="{Binding IsBarVisible}"
+             FontSize="12">
+  <UserControl.Styles>
+    <Style Selector="Button.health-bar-btn">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="Background" Value="#21262D" />
+      <Setter Property="Foreground" Value="#C9D1D9" />
+      <Setter Property="BorderBrush" Value="#30363D" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="2" />
+    </Style>
+    <Style Selector="Button.health-bar-btn:pointerover">
+      <Setter Property="Background" Value="#30363D" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.health-metric-btn">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Padding" Value="4,1" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#E6EDF3" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="2" />
+    </Style>
+    <Style Selector="Button.health-metric-btn:pointerover">
+      <Setter Property="Background" Value="#21262D" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border x:Name="HealthBarChrome"
+          AutomationProperties.AutomationId="HostHealthBarChrome"
+          Background="#161B22"
+          BorderBrush="#30363D"
+          BorderThickness="0,1,0,0"
+          Padding="8,2"
+          Height="26">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+      <!-- Left Status Icon & Indicator -->
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <PathIcon Data="{x:Static icons:VectorIcons.HealthPulse}"
+                  Width="13"
+                  Height="13"
+                  Foreground="{Binding StateBadgeBrush}" />
+        <Border Background="#21262D"
+                BorderBrush="{Binding StateBadgeBrush}"
+                BorderThickness="1"
+                CornerRadius="2"
+                Padding="5,0">
+          <TextBlock x:Name="HealthBarStateLabel"
+                     AutomationProperties.AutomationId="HostHealthStateLabel"
+                     Text="{Binding StateLabel}"
+                     FontSize="11"
+                     FontWeight="SemiBold"
+                     Foreground="{Binding StateBadgeBrush}" />
+        </Border>
+      </StackPanel>
+
+      <!-- Middle Content: Opt-In Prompt / Collecting / Live Metrics / Unsupported / Disconnected -->
+      <Grid Grid.Column="1" VerticalAlignment="Center">
+        <!-- Strictly Opt-In Default State -->
+        <StackPanel x:Name="OptInPromptPanel"
+                    IsVisible="{Binding IsOptInPromptVisible}"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <TextBlock Text="Agentless Host Health is off (opt-in, zero remote install)"
+                     FontSize="11"
+                     Foreground="#8B949E"
+                     VerticalAlignment="Center" />
+          <Button x:Name="EnableHostHealthButton"
+                  AutomationProperties.AutomationId="EnableHostHealthButton"
+                  Classes="health-bar-btn"
+                  Content="Enable Host Health"
+                  Click="OnEnableClick" />
+        </StackPanel>
+
+        <!-- Collecting State -->
+        <StackPanel x:Name="CollectingPanel"
+                    IsVisible="{Binding IsCollectingVisible}"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <TextBlock Text="Collecting initial POSIX health sample..."
+                     FontSize="11"
+                     Foreground="#58A6FF"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Live Metrics Strip (Click opens Host Overview Flyout) -->
+        <Button x:Name="OverviewFlyoutButton"
+                AutomationProperties.AutomationId="HostOverviewFlyoutButton"
+                IsVisible="{Binding IsMetricsVisible}"
+                Classes="health-metric-btn"
+                HorizontalAlignment="Left"
+                ToolTip.Tip="Click to open Host Overview">
+          <Button.Flyout>
+            <Flyout Placement="TopEdgeAlignedLeft">
+              <health:HostOverviewFlyoutView x:Name="OverviewFlyoutContent"
+                                             AutomationProperties.AutomationId="HostOverviewFlyoutView" />
+            </Flyout>
+          </Button.Flyout>
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <TextBlock x:Name="CpuMetricText"
+                       AutomationProperties.AutomationId="HostHealthCpuText"
+                       Text="{Binding CpuSummary}"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="{Binding CpuForeground}" />
+            <TextBlock x:Name="MemoryMetricText"
+                       AutomationProperties.AutomationId="HostHealthMemoryText"
+                       Text="{Binding MemorySummary}"
+                       FontSize="11"
+                       Foreground="{Binding MemoryForeground}" />
+            <TextBlock x:Name="DiskMetricText"
+                       AutomationProperties.AutomationId="HostHealthDiskText"
+                       Text="{Binding DiskSummary}"
+                       FontSize="11"
+                       Foreground="{Binding DiskForeground}" />
+            <TextBlock x:Name="NetworkMetricText"
+                       AutomationProperties.AutomationId="HostHealthNetworkText"
+                       Text="{Binding NetworkSummary}"
+                       FontSize="11"
+                       Foreground="#C9D1D9" />
+            <TextBlock x:Name="LoadMetricText"
+                       AutomationProperties.AutomationId="HostHealthLoadText"
+                       Text="{Binding LoadSummary}"
+                       FontSize="11"
+                       Foreground="#8B949E" />
+            <TextBlock x:Name="LatencyMetricText"
+                       AutomationProperties.AutomationId="HostHealthLatencyText"
+                       Text="{Binding LatencySummary}"
+                       FontSize="11"
+                       Foreground="#8B949E" />
+          </StackPanel>
+        </Button>
+
+        <!-- Unsupported State -->
+        <StackPanel x:Name="UnsupportedPanel"
+                    IsVisible="{Binding IsUnsupportedVisible}"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <TextBlock x:Name="UnsupportedDetailText"
+                     AutomationProperties.AutomationId="HostHealthUnsupportedText"
+                     Text="{Binding StatusDetail}"
+                     FontSize="11"
+                     Foreground="#8B949E"
+                     VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" />
+          <Button x:Name="RetryProbeButton"
+                  AutomationProperties.AutomationId="HostHealthRetryButton"
+                  Classes="health-bar-btn"
+                  Content="Retry"
+                  Click="OnRefreshClick" />
+          <Button x:Name="DismissUnsupportedButton"
+                  AutomationProperties.AutomationId="HostHealthDismissButton"
+                  Classes="health-bar-btn"
+                  Content="Off"
+                  Click="OnDisableClick" />
+        </StackPanel>
+
+        <!-- Disconnected State -->
+        <TextBlock x:Name="DisconnectedDetailText"
+                   IsVisible="{Binding IsDisconnectedVisible}"
+                   Text="SSH disconnected — health polling paused."
+                   FontSize="11"
+                   Foreground="#8B949E"
+                   VerticalAlignment="Center" />
+      </Grid>
+
+      <!-- Right Quick Actions -->
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button x:Name="DisableBarButton"
+                AutomationProperties.AutomationId="DisableHostHealthButton"
+                IsVisible="{Binding IsMetricsVisible}"
+                Classes="health-bar-btn"
+                Content="Off"
+                ToolTip.Tip="Stop Host Health Probes"
+                Click="OnDisableClick" />
+        <Button x:Name="FleetBarButton"
+                AutomationProperties.AutomationId="OpenFleetSummaryFromBarButton"
+                Classes="health-bar-btn"
+                Content="Fleet"
+                ToolTip.Tip="Open Fleet Health Summary"
+                Click="OnFleetClick" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

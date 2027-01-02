@@ -180,21 +180,12 @@ internal sealed class PooledSshSession : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(maxOutputBytes, 1);
 
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _sessionCts.Token);
-        if (timeout > TimeSpan.Zero)
-        {
-            linkedCts.CancelAfter(timeout);
-        }
-
-        using SshCommand sshCommand = _client.CreateCommand(command);
-        if (timeout > TimeSpan.Zero)
-        {
-            sshCommand.CommandTimeout = timeout;
-        }
-
-        await sshCommand.ExecuteAsync(linkedCts.Token).ConfigureAwait(false);
-        (string stdout, bool outTrunc) = TruncateUtf8(sshCommand.Result ?? string.Empty, maxOutputBytes);
-        (string stderr, bool errTrunc) = TruncateUtf8(sshCommand.Error ?? string.Empty, maxOutputBytes);
-        return new SshExecResult(sshCommand.ExitStatus ?? -1, stdout, stderr, outTrunc || errTrunc);
+        return await BoundedSshExecChannel.ExecuteAsync(
+            _rawSession,
+            command,
+            timeout,
+            maxOutputBytes,
+            linkedCts.Token).ConfigureAwait(false);
     }
 
     public Task<Stream> OpenDirectTcpipStreamAsync(string targetHost, int targetPort, CancellationToken ct)
@@ -327,16 +318,5 @@ internal sealed class PooledSshSession : IAsyncDisposable
         {
             throw new IOException("SSH session is not connected.");
         }
-    }
-
-    private static (string Value, bool Truncated) TruncateUtf8(string input, int maxBytes)
-    {
-        byte[] bytes = Encoding.UTF8.GetBytes(input);
-        if (bytes.Length <= maxBytes)
-        {
-            return (input, false);
-        }
-
-        return (Encoding.UTF8.GetString(bytes, 0, maxBytes), true);
     }
 }

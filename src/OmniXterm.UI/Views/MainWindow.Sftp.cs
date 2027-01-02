@@ -122,6 +122,7 @@ public sealed partial class MainWindow
 
         await UnregisterSshHostBindingAsync(host).ConfigureAwait(true);
         AttachSshHostHandlers(host, binding);
+        await RegisterSessionHealthAsync(host, binding, effective).ConfigureAwait(true);
 
         bool shouldAutoOpen = DataContext is MainWindowViewModel vm
             && vm.AutoOpenSftpOnSshConnect
@@ -161,12 +162,14 @@ public sealed partial class MainWindow
         }
 
         _ = SyncSftpToActiveTerminalHostAsync();
+        SyncHostHealthBarToActiveTerminalHost();
     }
 
     private void OnSftpTrackedTabFocusChanged(string paneId)
     {
         _ = paneId;
         _ = SyncSftpToActiveTerminalHostAsync();
+        SyncHostHealthBarToActiveTerminalHost();
     }
 
     private async Task SyncSftpToActiveTerminalHostAsync()

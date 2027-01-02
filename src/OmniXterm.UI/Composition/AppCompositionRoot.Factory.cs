@@ -10,11 +10,13 @@ using OmniXterm.Core.Sessions.OpenSsh;
 using OmniXterm.Protocols.Local.Agent;
 using OmniXterm.Protocols.Local.Security;
 using OmniXterm.Protocols.Ssh.Agent;
+using OmniXterm.Protocols.Ssh.Health;
 using OmniXterm.Protocols.Ssh.Keys;
 using OmniXterm.Protocols.Ssh.Sftp;
 using OmniXterm.Protocols.Ssh.Transfers;
 using OmniXterm.Terminal.Core.Scrollback;
 using OmniXterm.UI.Controls.Layout;
+using OmniXterm.UI.ViewModels.Health;
 using OmniXterm.UI.Views;
 
 namespace OmniXterm.UI.Composition;
@@ -171,6 +173,17 @@ public sealed partial class AppCompositionRoot
         return (keyService, vaultAgent, agentBridge, registry, relay, queue, editSync);
     }
 
+    private (
+        Lazy<IHostHealthMonitorFactory> MonitorFactory,
+        Lazy<HostHealthFleetRegistry> FleetRegistry) CreateLazyHostHealthServices()
+    {
+        var factory = new Lazy<IHostHealthMonitorFactory>(() =>
+            Options.HostHealthMonitorFactory ?? new SshHostHealthMonitorFactory(PolicyService, Options.TimeProvider));
+        var fleetRegistry = new Lazy<HostHealthFleetRegistry>(() =>
+            new HostHealthFleetRegistry(factory.Value, PolicyService, Options.HostHealthPollInterval));
+        return (factory, fleetRegistry);
+    }
+
     private RemoteFileEditSyncService CreateRemoteFileEditSyncService()
     {
         var service = new RemoteFileEditSyncService(TempEditDirectory, AclProtector);
@@ -204,6 +217,11 @@ public sealed partial class AppCompositionRoot
 
     private async ValueTask DisposeLazySshAgentsAsync()
     {
+        if (_hostHealthFleetRegistry.IsValueCreated)
+        {
+            await _hostHealthFleetRegistry.Value.DisposeAsync().ConfigureAwait(false);
+        }
+
         if (_remoteFileEditSyncService.IsValueCreated)
         {
             await _remoteFileEditSyncService.Value.DisposeAsync().ConfigureAwait(false);

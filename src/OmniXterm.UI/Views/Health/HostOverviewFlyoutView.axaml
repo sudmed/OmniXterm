@@ -1,0 +1,177 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OmniXterm.UI.ViewModels.Health"
+             x:Class="OmniXterm.UI.Views.Health.HostOverviewFlyoutView"
+             x:DataType="vm:HostHealthBarViewModel"
+             Width="400"
+             Background="#161B22"
+             Foreground="#E6EDF3"
+             FontSize="12">
+  <Border BorderBrush="#30363D"
+          BorderThickness="1"
+          CornerRadius="4"
+          Padding="10,8"
+          Background="#161B22">
+    <StackPanel Spacing="8">
+      <!-- Header -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <StackPanel Grid.Column="0" Spacing="1">
+          <TextBlock x:Name="OverviewHostTitle"
+                     AutomationProperties.AutomationId="HostOverviewHostTitle"
+                     Text="{Binding HostnameDisplay}"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     Foreground="#E6EDF3"
+                     TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding EndpointLabel}"
+                     FontSize="11"
+                     Foreground="#8B949E"
+                     TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Border Background="#21262D"
+                  BorderBrush="{Binding StateBadgeBrush}"
+                  BorderThickness="1"
+                  CornerRadius="3"
+                  Padding="6,1">
+            <TextBlock x:Name="OverviewStateText"
+                       AutomationProperties.AutomationId="HostOverviewStateText"
+                       Text="{Binding StateLabel}"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="{Binding StateBadgeBrush}" />
+          </Border>
+          <TextBlock Text="{Binding LatencySummary}"
+                     FontSize="11"
+                     Foreground="#8B949E"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+
+      <Border Height="1" Background="#30363D" />
+
+      <!-- System Info Grid -->
+      <Grid ColumnDefinitions="78,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="3" ColumnSpacing="8">
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="OS" FontSize="11" Foreground="#8B949E" />
+        <TextBlock Grid.Row="0" Grid.Column="1"
+                   x:Name="OverviewOsText"
+                   AutomationProperties.AutomationId="HostOverviewOsText"
+                   Text="{Binding OsPrettyNameDisplay}"
+                   FontSize="11"
+                   Foreground="#E6EDF3"
+                   TextTrimming="CharacterEllipsis" />
+
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="Kernel" FontSize="11" Foreground="#8B949E" />
+        <TextBlock Grid.Row="1" Grid.Column="1"
+                   x:Name="OverviewKernelText"
+                   AutomationProperties.AutomationId="HostOverviewKernelText"
+                   Text="{Binding KernelInfoDisplay}"
+                   FontSize="11"
+                   Foreground="#C9D1D9"
+                   TextTrimming="CharacterEllipsis" />
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="Uptime" FontSize="11" Foreground="#8B949E" />
+        <TextBlock Grid.Row="2" Grid.Column="1"
+                   Text="{Binding UptimeDisplay}"
+                   FontSize="11"
+                   Foreground="#C9D1D9" />
+
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="Load (1/5/15)" FontSize="11" Foreground="#8B949E" />
+        <TextBlock Grid.Row="3" Grid.Column="1"
+                   Text="{Binding LoadTripleDisplay}"
+                   FontSize="11"
+                   Foreground="#C9D1D9" />
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Text="CPU / Swap" FontSize="11" Foreground="#8B949E" />
+        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="{Binding CpuSummary}" FontSize="11" Foreground="{Binding CpuForeground}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding CpuCoreCountDisplay}" FontSize="11" Foreground="#8B949E" />
+          <TextBlock Text="{Binding SwapSummaryDisplay, StringFormat='Swap: {0}'}" FontSize="11" Foreground="#8B949E" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Memory Summary -->
+      <Border Background="#0D1117" BorderBrush="#21262D" BorderThickness="1" CornerRadius="3" Padding="7,4">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Grid.Column="0" Text="{Binding MemorySummary}" FontSize="11" Foreground="{Binding MemoryForeground}" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="1" Text="{Binding NetworkSummary}" FontSize="11" Foreground="#C9D1D9" />
+        </Grid>
+      </Border>
+
+      <!-- Mounted Disks -->
+      <StackPanel Spacing="3" IsVisible="{Binding HasMounts}">
+        <TextBlock Text="Mounted Disks" FontSize="11" FontWeight="SemiBold" Foreground="#8B949E" />
+        <ItemsControl ItemsSource="{Binding Mounts}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:DiskMountItemViewModel">
+              <Grid ColumnDefinitions="*,Auto,50" ColumnSpacing="8" Margin="0,1">
+                <TextBlock Grid.Column="0" Text="{Binding MountPoint}" FontSize="11" Foreground="#E6EDF3" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding CapacityText}" FontSize="11" Foreground="#8B949E" />
+                <TextBlock Grid.Column="2" Text="{Binding UsagePercentText}" FontSize="11" Foreground="{Binding UsageBrush}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <!-- Network Interfaces -->
+      <StackPanel Spacing="3" IsVisible="{Binding HasNetworkInterfaces}">
+        <TextBlock Text="Network Interfaces" FontSize="11" FontWeight="SemiBold" Foreground="#8B949E" />
+        <ItemsControl ItemsSource="{Binding NetworkInterfaces}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:NetworkInterfaceItemViewModel">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,1">
+                <TextBlock Grid.Column="0" Text="{Binding InterfaceName}" FontSize="11" Foreground="#E6EDF3" />
+                <TextBlock Grid.Column="1" Text="{Binding RxRateText}" FontSize="11" Foreground="#79C0FF" />
+                <TextBlock Grid.Column="2" Text="{Binding TxRateText}" FontSize="11" Foreground="#7EE787" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <Border Height="1" Background="#30363D" />
+
+      <!-- Footer Actions -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding LastUpdatedDisplay, StringFormat='Updated: {0}'}"
+                   FontSize="11"
+                   Foreground="#8B949E"
+                   VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <Button x:Name="RefreshButton"
+                  AutomationProperties.AutomationId="HostOverviewRefreshButton"
+                  Content="Refresh"
+                  FontSize="11"
+                  Padding="8,3"
+                  Background="#21262D"
+                  Foreground="#E6EDF3"
+                  BorderBrush="#30363D"
+                  BorderThickness="1"
+                  Click="OnRefreshClick" />
+          <Button x:Name="FleetButton"
+                  AutomationProperties.AutomationId="HostOverviewFleetButton"
+                  Content="Fleet"
+                  FontSize="11"
+                  Padding="8,3"
+                  Background="#21262D"
+                  Foreground="#E6EDF3"
+                  BorderBrush="#30363D"
+                  BorderThickness="1"
+                  Click="OnFleetClick" />
+          <Button x:Name="DisableButton"
+                  AutomationProperties.AutomationId="HostOverviewDisableButton"
+                  Content="Disable"
+                  FontSize="11"
+                  Padding="8,3"
+                  Background="#21262D"
+                  Foreground="#F85149"
+                  BorderBrush="#30363D"
+                  BorderThickness="1"
+                  Click="OnDisableClick" />
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </Border>
+</UserControl>

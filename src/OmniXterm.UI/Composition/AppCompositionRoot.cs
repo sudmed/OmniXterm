@@ -16,6 +16,7 @@ using OmniXterm.Protocols.Local.Security;
 using OmniXterm.Protocols.Local.Shells;
 using OmniXterm.Protocols.Ssh;
 using OmniXterm.Protocols.Ssh.Agent;
+using OmniXterm.Protocols.Ssh.Health;
 using OmniXterm.Protocols.Ssh.Keys;
 using OmniXterm.Protocols.Ssh.Pool;
 using OmniXterm.Protocols.Ssh.Sftp;
@@ -23,6 +24,7 @@ using OmniXterm.Protocols.Ssh.Transfers;
 using OmniXterm.Terminal.Core.Scrollback;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.ViewModels;
+using OmniXterm.UI.ViewModels.Health;
 using OmniXterm.UI.ViewModels.Protocols;
 using OmniXterm.UI.ViewModels.Security;
 using OmniXterm.UI.ViewModels.Sessions;
@@ -45,6 +47,8 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
     private readonly Lazy<IRemoteToRemoteTransferService> _remoteToRemoteTransferService;
     private readonly Lazy<TransferQueue> _transferQueue;
     private readonly Lazy<RemoteFileEditSyncService> _remoteFileEditSyncService;
+    private readonly Lazy<IHostHealthMonitorFactory> _hostHealthMonitorFactory;
+    private readonly Lazy<HostHealthFleetRegistry> _hostHealthFleetRegistry;
     private Func<DirectTransferSecurityWarning, Task<bool>>? _directTransferConfirmer;
     private readonly CancellationTokenSource _rootCts = new();
     private int _disposed;
@@ -87,6 +91,7 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
         _directTransferConfirmer = Options.DirectTransferConfirmer;
         (_sshKeyService, _builtInVaultSshAgent, _sshAgentBridge, _transferSessionRegistry, _remoteToRemoteTransferService, _transferQueue, _remoteFileEditSyncService) =
             CreateLazySshAndTransferServices();
+        (_hostHealthMonitorFactory, _hostHealthFleetRegistry) = CreateLazyHostHealthServices();
         SshConnectionPool = new SshConnectionPool(ProxyCommandTrustStore, sshAgentProvider: () => SshAgent);
         SshTransportFactory = Options.SshTransportFactory ?? new SshNetTransportFactory(SshConnectionPool);
         WindowCoordinator = Options.WindowCoordinator ?? new WorkspaceWindowCoordinator(CreateTornOffWindow);
@@ -168,6 +173,12 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
 
     public ISshAgent SshAgent => Options.SshAgent ?? _sshAgentBridge.Value;
 
+    public IHostHealthMonitorFactory HostHealthMonitorFactory => _hostHealthMonitorFactory.Value;
+
+    public HostHealthFleetRegistry HostHealthFleetRegistry => _hostHealthFleetRegistry.Value;
+
+    internal bool HasHostHealthFleetRegistry => _hostHealthFleetRegistry.IsValueCreated;
+
     public WorkspaceWindowCoordinator WindowCoordinator { get; }
 
     public void SetDirectTransferConfirmer(Func<DirectTransferSecurityWarning, Task<bool>>? confirmer) =>
@@ -183,10 +194,17 @@ public sealed partial class AppCompositionRoot : IDisposable, IAsyncDisposable
             OpenSshConfigWatcher,
             VaultService);
         var sftpBrowser = new SftpBrowserViewModel(TransferQueue);
-        return new MainWindowViewModel(sessionTree, sftpBrowser)
+        var hostHealthBar = new HostHealthBarViewModel(PolicyService.Current.DisableHostHealthProbes);
+        return new MainWindowViewModel(sessionTree, sftpBrowser, hostHealthBar)
         {
             AutoOpenSftpOnSshConnect = Options.AutoOpenSftpOnSshConnect,
         };
+    }
+
+    public FleetSummaryViewModel CreateFleetSummaryViewModel()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        return new FleetSummaryViewModel(HostHealthFleetRegistry, PolicyService);
     }
 
     public VaultModalViewModel CreateVaultModalViewModel()

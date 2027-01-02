@@ -156,6 +156,28 @@ internal sealed class ShellChannelRequestInfo : RequestInfo
     public override string RequestName => Name;
 }
 
+internal sealed class ExecChannelRequestInfo : RequestInfo
+{
+    public const string Name = "exec";
+
+    public ExecChannelRequestInfo(string command)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
+        Command = command;
+        WantReply = true;
+    }
+
+    public override string RequestName => Name;
+
+    public string Command { get; }
+
+    protected override void SaveData()
+    {
+        base.SaveData();
+        Write(Command, Encoding.UTF8);
+    }
+}
+
 internal sealed class WindowChangeChannelRequestInfo : RequestInfo
 {
     public const string Name = "window-change";

@@ -121,10 +121,10 @@
           </Grid>
         </StackPanel>
 
-        <!-- SSH Agent Options -->
+        <!-- SSH Agent & Opt-In Health Options -->
         <StackPanel IsVisible="{Binding IsSshProtocol}"
                     Orientation="Horizontal"
-                    Spacing="16">
+                    Spacing="14">
           <CheckBox x:Name="SessionUseAgentCheckBox"
                     AutomationProperties.AutomationId="SessionUseAgentCheckBox"
                     Content="Use SSH Agent"
@@ -134,6 +134,11 @@
                     AutomationProperties.AutomationId="SessionForwardAgentCheckBox"
                     Content="Forward SSH Agent"
                     IsChecked="{Binding ForwardSshAgent}"
+                    FontSize="12" />
+          <CheckBox x:Name="SessionEnableHostHealthCheckBox"
+                    AutomationProperties.AutomationId="SessionEnableHostHealthCheckBox"
+                    Content="Enable Host Health Bar (opt-in)"
+                    IsChecked="{Binding EnableHostHealth}"
                     FontSize="12" />
         </StackPanel>
 

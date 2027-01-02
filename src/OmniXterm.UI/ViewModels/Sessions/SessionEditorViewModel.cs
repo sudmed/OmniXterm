@@ -50,6 +50,9 @@ public sealed partial class SessionEditorViewModel : ObservableObject
     private bool _forwardSshAgent;
 
     [ObservableProperty]
+    private bool _enableHostHealth;
+
+    [ObservableProperty]
     private string _credentialRef = string.Empty;
 
     [ObservableProperty]
@@ -230,6 +233,8 @@ public sealed partial class SessionEditorViewModel : ObservableObject
                 && bool.TryParse(useAgentRaw, out bool useAgent) && useAgent;
             ForwardSshAgent = existing.ProtocolOptions.TryGetValue(ProtocolOptionKeys.ForwardAgent, out string? fwdRaw)
                 && bool.TryParse(fwdRaw, out bool fwd) && fwd;
+            EnableHostHealth = existing.ProtocolOptions.TryGetValue(ProtocolOptionKeys.HostHealthMonitor, out string? healthRaw)
+                && bool.TryParse(healthRaw, out bool health) && health;
         }
 
         SelectedFolder = FindFolderChoice(existing.FolderId) ?? AvailableFolders[0];
@@ -273,6 +278,7 @@ public sealed partial class SessionEditorViewModel : ObservableObject
 
         ApplyBoolProtocolOption(ref protocolOptions, ProtocolOptionKeys.UseAgent, Protocol == ProtocolType.Ssh && UseSshAgent);
         ApplyBoolProtocolOption(ref protocolOptions, ProtocolOptionKeys.ForwardAgent, Protocol == ProtocolType.Ssh && ForwardSshAgent);
+        ApplyBoolProtocolOption(ref protocolOptions, ProtocolOptionKeys.HostHealthMonitor, Protocol == ProtocolType.Ssh && EnableHostHealth);
 
         return new SessionDefinition(
             Id: _existing?.Id ?? $"s-{Guid.NewGuid():N}"[..10],

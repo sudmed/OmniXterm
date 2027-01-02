@@ -32,6 +32,9 @@ public static class VectorIcons
     public static StreamGeometry VaultLock { get; } = StreamGeometry.Parse(
         "M5,7 L5,5 C5,3.3 6.3,2 8,2 C9.7,2 11,3.3 11,5 L11,7 L12.5,7 C13.3,7 14,7.7 14,8.5 L14,13 C14,13.8 13.3,14.5 12.5,14.5 L3.5,14.5 C2.7,14.5 2,13.8 2,13 L2,8.5 C2,7.7 2.7,7 3.5,7 Z M6.5,7 L9.5,7 L9.5,5 C9.5,4.2 8.8,3.5 8,3.5 C7.2,3.5 6.5,4.2 6.5,5 Z");
 
+    public static StreamGeometry SshKey { get; } = StreamGeometry.Parse(
+        "M5.5,4 C3.6,4 2,5.6 2,7.5 C2,9.4 3.6,11 5.5,11 C7.1,11 8.4,9.9 8.8,8.5 L11,8.5 L11,10.5 L12.5,10.5 L12.5,8.5 L14,8.5 L14,6.5 L8.8,6.5 C8.4,5.1 7.1,4 5.5,4 Z M5.5,6 C6.3,6 7,6.7 7,7.5 C7,8.3 6.3,9 5.5,9 C4.7,9 4,8.3 4,7.5 C4,6.7 4.7,6 5.5,6 Z");
+
     public static StreamGeometry ShieldOutline { get; } = StreamGeometry.Parse(
         "M8,1.5 L13.5,3.8 L13.5,7.8 C13.5,11.1 11.1,13.7 8,14.7 C4.9,13.7 2.5,11.1 2.5,7.8 L2.5,3.8 Z M8,3.1 L4,4.8 L4,7.8 C4,10.3 5.7,12.3 8,13.1 C10.3,12.3 12,10.3 12,7.8 L12,4.8 Z");
 

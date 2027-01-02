@@ -1,8 +1,11 @@
 using OmniXterm.Contracts.Config;
+using OmniXterm.Contracts.Protocols;
 using OmniXterm.Contracts.Security;
 using OmniXterm.Core.Config;
 using OmniXterm.Core.Security;
+using OmniXterm.Protocols.Local.Agent;
 using OmniXterm.Protocols.Local.Security;
+using OmniXterm.Protocols.Ssh.Agent;
 using OmniXterm.Terminal.Core.Scrollback;
 using OmniXterm.UI.Controls.Layout;
 using OmniXterm.UI.Views;
@@ -107,5 +110,35 @@ public sealed partial class AppCompositionRoot
 
         window.Workspace.AutoStartPaneSessions = sourceWindow.Workspace.AutoStartPaneSessions;
         return window;
+    }
+
+    private CompositeSshAgent CreateCompositeSshAgent()
+    {
+        var agents = new List<ISshAgent>
+        {
+            new OpenSshPipeAgent(),
+        };
+
+        IPageantTransport? pageantTransport = Options.PageantTransport
+            ?? (OperatingSystem.IsWindows() ? new WindowsPageantTransport() : null);
+        if (pageantTransport is not null)
+        {
+            agents.Add(new PageantSshAgent(pageantTransport));
+        }
+
+        agents.Add(_builtInVaultSshAgent.Value);
+        return new CompositeSshAgent(agents);
+    }
+
+    private async ValueTask DisposeLazySshAgentsAsync()
+    {
+        if (_sshAgentBridge.IsValueCreated)
+        {
+            await _sshAgentBridge.Value.DisposeAsync().ConfigureAwait(false);
+        }
+        else if (_builtInVaultSshAgent.IsValueCreated)
+        {
+            await _builtInVaultSshAgent.Value.DisposeAsync().ConfigureAwait(false);
+        }
     }
 }

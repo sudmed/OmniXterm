@@ -47,6 +47,12 @@ public sealed record AppCompositionOptions
 
     public ISshTransportFactory? SshTransportFactory { get; init; }
 
+    public ISshKeyService? SshKeyService { get; init; }
+
+    public ISshAgent? SshAgent { get; init; }
+
+    public IPageantTransport? PageantTransport { get; init; }
+
     public string? KnownHostsPath { get; init; }
 
     public Func<string, TerminalHostView>? TerminalHostFactory { get; init; }

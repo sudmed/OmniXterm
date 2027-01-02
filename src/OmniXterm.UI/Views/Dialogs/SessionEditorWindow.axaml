@@ -121,6 +121,22 @@
           </Grid>
         </StackPanel>
 
+        <!-- SSH Agent Options -->
+        <StackPanel IsVisible="{Binding IsSshProtocol}"
+                    Orientation="Horizontal"
+                    Spacing="16">
+          <CheckBox x:Name="SessionUseAgentCheckBox"
+                    AutomationProperties.AutomationId="SessionUseAgentCheckBox"
+                    Content="Use SSH Agent"
+                    IsChecked="{Binding UseSshAgent}"
+                    FontSize="12" />
+          <CheckBox x:Name="SessionForwardAgentCheckBox"
+                    AutomationProperties.AutomationId="SessionForwardAgentCheckBox"
+                    Content="Forward SSH Agent"
+                    IsChecked="{Binding ForwardSshAgent}"
+                    FontSize="12" />
+        </StackPanel>
+
         <!-- Notes -->
         <StackPanel Spacing="4">
           <TextBlock Text="Notes" FontSize="12" Foreground="#C9D1D9" />

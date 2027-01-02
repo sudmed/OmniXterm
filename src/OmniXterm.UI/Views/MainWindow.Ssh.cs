@@ -141,7 +141,9 @@ public sealed partial class MainWindow
             _compositionRoot.Options.KnownHostsPath,
             ct).ConfigureAwait(true);
 
-        ISshTransport transport = _compositionRoot.SshTransportFactory.Create(PromptProxyCommandConsentOnUiThreadAsync);
+        ISshTransport transport = _compositionRoot.SshTransportFactory is OmniXterm.Protocols.Ssh.SshNetTransportFactory sshFactory
+            ? sshFactory.Create(PromptProxyCommandConsentOnUiThreadAsync, PromptAgentSignConfirmOnUiThreadAsync)
+            : _compositionRoot.SshTransportFactory.Create(PromptProxyCommandConsentOnUiThreadAsync);
         try
         {
             Func<string, string, bool, Task<string?>> interactivePrompt =

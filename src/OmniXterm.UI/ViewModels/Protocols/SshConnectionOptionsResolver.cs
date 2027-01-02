@@ -69,6 +69,7 @@ internal static class SshConnectionOptionsResolver
                 ct).ConfigureAwait(false);
 
             bool allowLegacyCrypto = ParseBoolOption(effective.ProtocolOptions, ProtocolOptionKeys.AllowLegacyCrypto);
+            bool useAgent = ParseBoolOption(effective.ProtocolOptions, ProtocolOptionKeys.UseAgent);
             bool forwardAgent = ParseBoolOption(effective.ProtocolOptions, ProtocolOptionKeys.ForwardAgent);
             string? proxyCommand = TryGetNonEmptyOption(effective.ProtocolOptions, ProtocolOptionKeys.ProxyCommand);
 
@@ -79,7 +80,7 @@ internal static class SshConnectionOptionsResolver
                 Password: password,
                 PrivateKeyBytes: privateKeyBytes is { Length: > 0 } ? privateKeyBytes : null,
                 PrivateKeyPassphrase: passphrase,
-                UseAgent: false,
+                UseAgent: useAgent,
                 ForwardAgent: forwardAgent,
                 ForwardX11: effective.X11Forwarding,
                 X11Display: null,

@@ -92,6 +92,29 @@ public sealed partial class MainWindow
         });
     }
 
+    private Task<bool> PromptAgentSignConfirmOnUiThreadAsync(SshAgentSignRequest request)
+    {
+        if (IsClosingOrClosed || _lifetimeCts.IsCancellationRequested)
+        {
+            return Task.FromResult(false);
+        }
+
+        return Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            if (IsClosingOrClosed)
+            {
+                return false;
+            }
+
+            string fingerprint = _compositionRoot is not null
+                ? _compositionRoot.SshKeyService.ComputeSha256Fingerprint(request.PublicKeyBlob.Span)
+                : "(unknown)";
+            var vm = new AgentSignConfirmViewModel(request, fingerprint);
+            var dialog = new AgentSignConfirmDialog(vm);
+            return await dialog.ShowDialog<bool>(this).ConfigureAwait(true);
+        });
+    }
+
     private async Task TrySavePasswordToVaultAsync(
         SessionDefinition session,
         EffectiveSession effective,

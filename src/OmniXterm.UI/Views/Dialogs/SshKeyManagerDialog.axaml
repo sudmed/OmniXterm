@@ -1,0 +1,490 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OmniXterm.UI.ViewModels.Protocols"
+        x:Class="OmniXterm.UI.Views.Dialogs.SshKeyManagerDialog"
+        x:DataType="vm:SshKeyManagerViewModel"
+        Classes="desktop-dialog"
+        Title="SSH Key Manager &amp; Agent Bridge"
+        Width="700"
+        Height="530"
+        MinWidth="640"
+        MinHeight="480"
+        CanMinimize="False"
+        CanMaximize="False"
+        WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="ListBox.agent-table ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="#21262D" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="ListBox.agent-table ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#161B22" />
+    </Style>
+    <Style Selector="ListBox.agent-table ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1F3A5F" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="12,10,12,10">
+    <!-- Status / Error Banners -->
+    <StackPanel Grid.Row="0" Spacing="4">
+      <Border IsVisible="{Binding HasError}"
+              Background="#3B1518"
+              BorderBrush="#F85149"
+              BorderThickness="1"
+              CornerRadius="3"
+              Padding="8,4"
+              Margin="0,0,0,6">
+        <TextBlock x:Name="KeyManagerErrorText"
+                   AutomationProperties.AutomationId="KeyManagerErrorText"
+                   Text="{Binding ErrorMessage}"
+                   FontSize="11"
+                   Foreground="#FFD8D6"
+                   TextWrapping="Wrap" />
+      </Border>
+      <Border IsVisible="{Binding HasStatus}"
+              Background="#132A1E"
+              BorderBrush="#2EA043"
+              BorderThickness="1"
+              CornerRadius="3"
+              Padding="8,4"
+              Margin="0,0,0,6">
+        <TextBlock x:Name="KeyManagerStatusText"
+                   AutomationProperties.AutomationId="KeyManagerStatusText"
+                   Text="{Binding StatusMessage}"
+                   FontSize="11"
+                   Foreground="#AFF5B4"
+                   TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+
+    <!-- 3 Compact Desktop Tabs -->
+    <TabControl x:Name="KeyManagerTabControl"
+                Grid.Row="1"
+                AutomationProperties.AutomationId="KeyManagerTabControl">
+      <!-- Tab 1: Generate Key -->
+      <TabItem x:Name="GenerateKeyTabItem"
+               AutomationProperties.AutomationId="GenerateKeyTabItem"
+               Header="Generate Key">
+        <Border Background="#161B22"
+                BorderBrush="#30363D"
+                BorderThickness="1"
+                CornerRadius="0,3,3,3"
+                Padding="10">
+          <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
+            <Grid Grid.Row="0" ColumnDefinitions="160,150,*" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Spacing="3">
+                <TextBlock Text="Algorithm" FontSize="11" Foreground="#8B949E" />
+                <ComboBox x:Name="KeyAlgorithmComboBox"
+                          AutomationProperties.AutomationId="KeyAlgorithmComboBox"
+                          ItemsSource="{Binding AvailableAlgorithms}"
+                          SelectedItem="{Binding SelectedAlgorithm}"
+                          HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3">
+                <TextBlock Text="Output Format" FontSize="11" Foreground="#8B949E" />
+                <ComboBox x:Name="GenerateFormatComboBox"
+                          AutomationProperties.AutomationId="GenerateFormatComboBox"
+                          ItemsSource="{Binding AvailableFormats}"
+                          SelectedItem="{Binding GenerateOutputFormat}"
+                          HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="3">
+                <TextBlock Text="Comment" FontSize="11" Foreground="#8B949E" />
+                <TextBox x:Name="KeyCommentTextBox"
+                         AutomationProperties.AutomationId="KeyCommentTextBox"
+                         Text="{Binding KeyComment}"
+                         Watermark="user@host" />
+              </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Spacing="3">
+                <TextBlock Text="Optional Passphrase" FontSize="11" Foreground="#8B949E" />
+                <TextBox x:Name="GeneratePassphraseBox"
+                         AutomationProperties.AutomationId="GeneratePassphraseBox"
+                         Text="{Binding GeneratePassphrase}"
+                         PasswordChar="●"
+                         Watermark="Leave empty for unencrypted key" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3">
+                <TextBlock Text="Vault Label" FontSize="11" Foreground="#8B949E" />
+                <TextBox x:Name="VaultKeyNameTextBox"
+                         AutomationProperties.AutomationId="VaultKeyNameTextBox"
+                         Text="{Binding VaultKeyName}"
+                         Watermark="e.g. Prod Deploy Ed25519" />
+              </StackPanel>
+              <Button x:Name="GenerateKeyButton"
+                      Grid.Column="2"
+                      AutomationProperties.AutomationId="GenerateKeyButton"
+                      Classes="primary"
+                      Content="Generate Key"
+                      VerticalAlignment="Bottom"
+                      Height="28"
+                      Padding="12,4"
+                      Click="OnGenerateKeyClick" />
+            </Grid>
+
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Spacing="3">
+                <TextBlock Text="SHA-256 Fingerprint &amp; Authorized Public Key" FontSize="11" Foreground="#8B949E" />
+                <TextBox x:Name="GeneratedFingerprintTextBox"
+                         AutomationProperties.AutomationId="GeneratedFingerprintTextBox"
+                         Text="{Binding GeneratedFingerprint}"
+                         IsReadOnly="True"
+                         FontFamily="Consolas, Cascadia Code, monospace"
+                         FontSize="11"
+                         Watermark="SHA256:..." />
+              </StackPanel>
+              <Button x:Name="CopyGeneratedPubKeyButton"
+                      Grid.Column="1"
+                      AutomationProperties.AutomationId="CopyGeneratedPubKeyButton"
+                      Content="Copy Public Key"
+                      IsEnabled="{Binding HasGeneratedKey}"
+                      VerticalAlignment="Bottom"
+                      Height="28"
+                      Padding="10,4"
+                      Click="OnCopyGeneratedPublicKeyClick" />
+            </Grid>
+
+            <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="4">
+              <TextBox Grid.Row="0"
+                       x:Name="GeneratedPublicKeyTextBox"
+                       AutomationProperties.AutomationId="GeneratedPublicKeyTextBox"
+                       Text="{Binding GeneratedPublicKey}"
+                       IsReadOnly="True"
+                       FontFamily="Consolas, Cascadia Code, monospace"
+                       FontSize="11"
+                       Watermark="ssh-ed25519 AAAAC3..." />
+              <TextBox Grid.Row="1"
+                       x:Name="GeneratedPrivateKeyTextBox"
+                       AutomationProperties.AutomationId="GeneratedPrivateKeyTextBox"
+                       Text="{Binding GeneratedPrivateKey}"
+                       IsReadOnly="True"
+                       AcceptsReturn="True"
+                       TextWrapping="NoWrap"
+                       VerticalContentAlignment="Top"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                       FontFamily="Consolas, Cascadia Code, monospace"
+                       FontSize="11"
+                       Watermark="Generated private key will appear here..." />
+            </Grid>
+
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button x:Name="SaveGeneratedDiskButton"
+                      AutomationProperties.AutomationId="SaveGeneratedDiskButton"
+                      Content="Save to Disk..."
+                      IsEnabled="{Binding HasGeneratedKey}"
+                      Height="28"
+                      Padding="10,4"
+                      Click="OnSaveGeneratedToDiskClick" />
+              <Button x:Name="SaveGeneratedVaultButton"
+                      AutomationProperties.AutomationId="SaveGeneratedVaultButton"
+                      Classes="primary"
+                      Content="Save to Vault"
+                      IsEnabled="{Binding CanSaveGeneratedToVault}"
+                      Height="28"
+                      Padding="10,4"
+                      Click="OnSaveGeneratedToVaultClick" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </TabItem>
+
+      <!-- Tab 2: Convert & Inspect -->
+      <TabItem x:Name="ConvertKeyTabItem"
+               AutomationProperties.AutomationId="ConvertKeyTabItem"
+               Header="Convert &amp; Inspect">
+        <Border Background="#161B22"
+                BorderBrush="#30363D"
+                BorderThickness="1"
+                CornerRadius="0,3,3,3"
+                Padding="10">
+          <Grid RowDefinitions="Auto,*,Auto,Auto,*,Auto" RowSpacing="6">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Text="Input Private Key (OpenSSH / PEM / PKCS#8 / PuTTY PPK v2 &amp; v3)"
+                         FontSize="11"
+                         Foreground="#8B949E"
+                         VerticalAlignment="Center" />
+              <Button x:Name="LoadKeyFileButton"
+                      Grid.Column="1"
+                      AutomationProperties.AutomationId="LoadKeyFileButton"
+                      Content="Load File..."
+                      Height="26"
+                      Padding="8,2"
+                      Click="OnLoadInputKeyFileClick" />
+              <Button x:Name="InspectKeyButton"
+                      Grid.Column="2"
+                      AutomationProperties.AutomationId="InspectKeyButton"
+                      Content="Inspect"
+                      Height="26"
+                      Padding="10,2"
+                      Click="OnInspectInputKeyClick" />
+            </Grid>
+
+            <TextBox Grid.Row="1"
+                     x:Name="InputPrivateKeyTextBox"
+                     AutomationProperties.AutomationId="InputPrivateKeyTextBox"
+                     Text="{Binding InputPrivateKeyText}"
+                     AcceptsReturn="True"
+                     TextWrapping="NoWrap"
+                     VerticalContentAlignment="Top"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                     FontFamily="Consolas, Cascadia Code, monospace"
+                     FontSize="11"
+                     Watermark="Paste OpenSSH, PEM, PKCS#8, or PuTTY PPK private key..." />
+
+            <Grid Grid.Row="2" ColumnDefinitions="*,145,*,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0"
+                       x:Name="InputPassphraseBox"
+                       AutomationProperties.AutomationId="InputPassphraseBox"
+                       Text="{Binding InputPassphrase}"
+                       PasswordChar="●"
+                       Watermark="Input passphrase (optional)" />
+              <ComboBox Grid.Column="1"
+                        x:Name="TargetConvertFormatComboBox"
+                        AutomationProperties.AutomationId="TargetConvertFormatComboBox"
+                        ItemsSource="{Binding AvailableFormats}"
+                        SelectedItem="{Binding TargetConvertFormat}"
+                        HorizontalAlignment="Stretch" />
+              <TextBox Grid.Column="2"
+                       x:Name="OutputPassphraseBox"
+                       AutomationProperties.AutomationId="OutputPassphraseBox"
+                       Text="{Binding OutputPassphrase}"
+                       PasswordChar="●"
+                       Watermark="Output passphrase (optional)" />
+              <Button Grid.Column="3"
+                      x:Name="ConvertKeyButton"
+                      AutomationProperties.AutomationId="ConvertKeyButton"
+                      Classes="primary"
+                      Content="Convert"
+                      Height="28"
+                      Padding="12,4"
+                      Click="OnConvertInputKeyClick" />
+            </Grid>
+
+            <Border Grid.Row="3"
+                    Background="#0D1117"
+                    BorderBrush="#30363D"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Padding="8,5">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0"
+                           x:Name="InspectedSummaryText"
+                           AutomationProperties.AutomationId="InspectedSummaryText"
+                           Text="{Binding InspectedSummary}"
+                           FontSize="11"
+                           Foreground="#79C0FF"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1"
+                           x:Name="InspectedFingerprintText"
+                           AutomationProperties.AutomationId="InspectedFingerprintText"
+                           Text="{Binding InspectedFingerprint}"
+                           FontSize="11"
+                           FontFamily="Consolas, Cascadia Code, monospace"
+                           Foreground="#7EE787"
+                           HorizontalAlignment="Right"
+                           TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Border>
+
+            <TextBox Grid.Row="4"
+                     x:Name="ConvertedPrivateKeyTextBox"
+                     AutomationProperties.AutomationId="ConvertedPrivateKeyTextBox"
+                     Text="{Binding ConvertedPrivateKey}"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="NoWrap"
+                     VerticalContentAlignment="Top"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                     FontFamily="Consolas, Cascadia Code, monospace"
+                     FontSize="11"
+                     Watermark="Converted private key output..." />
+
+            <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button x:Name="CopyConvertedKeyButton"
+                      AutomationProperties.AutomationId="CopyConvertedKeyButton"
+                      Content="Copy Output"
+                      IsEnabled="{Binding HasConvertedKey}"
+                      Height="28"
+                      Padding="10,4"
+                      Click="OnCopyConvertedKeyClick" />
+              <Button x:Name="SaveConvertedDiskButton"
+                      AutomationProperties.AutomationId="SaveConvertedDiskButton"
+                      Content="Save As..."
+                      IsEnabled="{Binding HasConvertedKey}"
+                      Height="28"
+                      Padding="10,4"
+                      Click="OnSaveConvertedToDiskClick" />
+              <Button x:Name="SaveConvertedVaultButton"
+                      AutomationProperties.AutomationId="SaveConvertedVaultButton"
+                      Classes="primary"
+                      Content="Save to Vault"
+                      IsEnabled="{Binding CanSaveConvertedToVault}"
+                      Height="28"
+                      Padding="10,4"
+                      Click="OnSaveConvertedToVaultClick" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </TabItem>
+
+      <!-- Tab 3: SSH Agent Bridge -->
+      <TabItem x:Name="SshAgentTabItem"
+               AutomationProperties.AutomationId="SshAgentTabItem"
+               Header="SSH Agent">
+        <Border Background="#161B22"
+                BorderBrush="#30363D"
+                BorderThickness="1"
+                CornerRadius="0,3,3,3"
+                Padding="10">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+            <Border Grid.Row="0"
+                    Background="#0D1117"
+                    BorderBrush="#30363D"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Padding="8,6">
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                <CheckBox Grid.Column="0"
+                          x:Name="EnableOpenSshAgentCheckBox"
+                          AutomationProperties.AutomationId="EnableOpenSshAgentCheckBox"
+                          Content="{Binding OpenSshStatusText}"
+                          IsChecked="{Binding IsOpenSshAgentEnabled}"
+                          FontSize="11"
+                          Click="OnAgentToggleClick" />
+                <CheckBox Grid.Column="1"
+                          x:Name="EnablePageantCheckBox"
+                          AutomationProperties.AutomationId="EnablePageantCheckBox"
+                          Content="{Binding PageantStatusText}"
+                          IsChecked="{Binding IsPageantEnabled}"
+                          FontSize="11"
+                          Click="OnAgentToggleClick" />
+                <CheckBox Grid.Column="2"
+                          x:Name="EnableBuiltInVaultAgentCheckBox"
+                          AutomationProperties.AutomationId="EnableBuiltInVaultAgentCheckBox"
+                          Content="{Binding BuiltInVaultAgentStatusText}"
+                          IsChecked="{Binding IsBuiltInVaultAgentEnabled}"
+                          FontSize="11"
+                          Click="OnAgentToggleClick" />
+              </Grid>
+            </Border>
+
+            <CheckBox Grid.Row="1"
+                      x:Name="RequireForwardConfirmCheckBox"
+                      AutomationProperties.AutomationId="RequireForwardConfirmCheckBox"
+                      Content="Require confirmation before signing forwarded SSH agent requests"
+                      IsChecked="{Binding RequireForwardingConfirmation}"
+                      FontSize="12"
+                      Foreground="#C9D1D9" />
+
+            <Border Grid.Row="2"
+                    Background="#0D1117"
+                    BorderBrush="#30363D"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    ClipToBounds="True">
+              <Grid RowDefinitions="24,*">
+                <Border Grid.Row="0"
+                        Background="#21262D"
+                        BorderBrush="#30363D"
+                        BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="76,1,136,1,*,1,150">
+                    <TextBlock Grid.Column="0" Text="Source" FontSize="11" FontWeight="SemiBold" Foreground="#C9D1D9" Padding="6,0" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Background="#30363D" />
+                    <TextBlock Grid.Column="2" Text="Algorithm" FontSize="11" FontWeight="SemiBold" Foreground="#C9D1D9" Padding="6,0" VerticalAlignment="Center" />
+                    <Border Grid.Column="3" Background="#30363D" />
+                    <TextBlock Grid.Column="4" Text="SHA-256 Fingerprint" FontSize="11" FontWeight="SemiBold" Foreground="#C9D1D9" Padding="6,0" VerticalAlignment="Center" />
+                    <Border Grid.Column="5" Background="#30363D" />
+                    <TextBlock Grid.Column="6" Text="Comment" FontSize="11" FontWeight="SemiBold" Foreground="#C9D1D9" Padding="6,0" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+
+                <Grid Grid.Row="1">
+                  <ListBox x:Name="AgentIdentitiesListBox"
+                           Classes="agent-table"
+                           AutomationProperties.AutomationId="AgentIdentitiesListBox"
+                           ItemsSource="{Binding AgentIdentities}"
+                           SelectedItem="{Binding SelectedAgentIdentity}"
+                           Background="Transparent"
+                           BorderThickness="0"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SshAgentIdentityItemViewModel">
+                        <Grid ColumnDefinitions="76,1,136,1,*,1,150">
+                          <TextBlock Grid.Column="0" Text="{Binding SourceLabel}" FontSize="11" Foreground="#79C0FF" Padding="6,0" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Background="#21262D" />
+                          <TextBlock Grid.Column="2" Text="{Binding Algorithm}" FontSize="11" Foreground="#E6EDF3" Padding="6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          <Border Grid.Column="3" Background="#21262D" />
+                          <TextBlock Grid.Column="4" Text="{Binding Sha256Fingerprint}" FontSize="11" FontFamily="Consolas, Cascadia Code, monospace" Foreground="#7EE787" Padding="6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          <Border Grid.Column="5" Background="#21262D" />
+                          <TextBlock Grid.Column="6" Text="{Binding Comment}" FontSize="11" Foreground="#8B949E" Padding="6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+
+                  <TextBlock x:Name="AgentIdentitiesEmptyText"
+                             AutomationProperties.AutomationId="AgentIdentitiesEmptyText"
+                             IsVisible="{Binding HasNoAgentIdentities}"
+                             Text="No active SSH agent identities found. Start OpenSSH Agent / Pageant or unlock Vault with stored private keys."
+                             FontSize="12"
+                             Foreground="#6E7681"
+                             TextAlignment="Center"
+                             TextWrapping="Wrap"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center"
+                             Margin="20"
+                             IsHitTestVisible="False" />
+                </Grid>
+              </Grid>
+            </Border>
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button x:Name="CopyAgentPubKeyButton"
+                      AutomationProperties.AutomationId="CopyAgentPubKeyButton"
+                      Content="Copy Public Key"
+                      IsEnabled="{Binding HasSelectedAgentIdentity}"
+                      Height="28"
+                      Padding="10,4"
+                      Click="OnCopySelectedAgentKeyClick" />
+              <Button x:Name="RefreshAgentButton"
+                      AutomationProperties.AutomationId="RefreshAgentButton"
+                      Classes="primary"
+                      Content="Refresh Identities"
+                      IsEnabled="{Binding !IsBusy}"
+                      Height="28"
+                      Padding="10,4"
+                      Click="OnRefreshAgentClick" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </TabItem>
+    </TabControl>
+
+    <!-- Bottom Footer -->
+    <StackPanel Grid.Row="2" Margin="0,8,0,0" Spacing="8">
+      <Border Height="1" Background="#30363D" />
+      <Button x:Name="CloseKeyManagerButton"
+              AutomationProperties.AutomationId="CloseKeyManagerButton"
+              Content="Close"
+              IsCancel="True"
+              Width="88"
+              Height="28"
+              HorizontalAlignment="Right"
+              Click="OnCloseClick" />
+    </StackPanel>
+  </Grid>
+</Window>

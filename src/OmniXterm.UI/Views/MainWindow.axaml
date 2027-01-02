@@ -99,6 +99,15 @@
                           Width="15"
                           Height="15" />
               </Button>
+              <Button x:Name="ActivityKeysButton"
+                      Classes="activity-rail-btn"
+                      AutomationProperties.AutomationId="ActivityKeysButton"
+                      ToolTip.Tip="SSH Keys &amp; Agent Bridge"
+                      Click="OnStatusKeysClick">
+                <PathIcon Data="{x:Static icons:VectorIcons.SshKey}"
+                          Width="15"
+                          Height="15" />
+              </Button>
               <Button x:Name="ActivityVaultButton"
                       Classes="activity-rail-btn"
                       AutomationProperties.AutomationId="ActivityVaultButton"
@@ -142,7 +151,7 @@
             Grid.ColumnSpan="2"
             Background="#007ACC"
             Padding="8,2">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
         <Button x:Name="StatusSidebarToggleButton"
                 Grid.Column="0"
                 AutomationProperties.AutomationId="StatusSidebarToggleButton"
@@ -185,8 +194,18 @@
                 Foreground="#FFFFFF"
                 BorderThickness="0"
                 Click="OnStatusImportClick" />
-        <Button x:Name="StatusVaultButton"
+        <Button x:Name="StatusKeysButton"
                 Grid.Column="4"
+                AutomationProperties.AutomationId="StatusKeysButton"
+                Content="Keys"
+                FontSize="11"
+                Padding="6,1"
+                Background="#005A9E"
+                Foreground="#FFFFFF"
+                BorderThickness="0"
+                Click="OnStatusKeysClick" />
+        <Button x:Name="StatusVaultButton"
+                Grid.Column="5"
                 AutomationProperties.AutomationId="StatusVaultButton"
                 Content="Vault"
                 FontSize="11"

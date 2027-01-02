@@ -28,6 +28,7 @@ public static class ProtocolOptionKeys
     public const string ProxyCommandSha256 = "proxy_command_sha256";
     public const string ProxyCommandTrusted = "proxy_command_trusted";
     public const string ProxyJump = "proxy_jump";
+    public const string UseAgent = "use_agent";
     public const string ForwardAgent = "forward_agent";
     public const string LocalForward = "local_forward";
     public const string RemoteForward = "remote_forward";

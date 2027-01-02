@@ -14,6 +14,7 @@ public sealed partial class SshNetTransport : ISshMultiplexedTransport
     private readonly bool _ownsPool;
     private readonly SshReconnectPolicy _reconnectPolicy;
     private readonly Func<SshProxyCommandConsentChallenge, Task<bool>>? _proxyCommandConsentCallback;
+    private readonly Func<SshAgentSignRequest, Task<bool>>? _agentConfirmationCallback;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
 
     private SshConnectionOptions? _options;
@@ -39,13 +40,15 @@ public sealed partial class SshNetTransport : ISshMultiplexedTransport
     public SshNetTransport(
         SshConnectionPool? connectionPool = null,
         SshReconnectPolicy? reconnectPolicy = null,
-        Func<SshProxyCommandConsentChallenge, Task<bool>>? proxyCommandConsentCallback = null)
+        Func<SshProxyCommandConsentChallenge, Task<bool>>? proxyCommandConsentCallback = null,
+        Func<SshAgentSignRequest, Task<bool>>? agentConfirmationCallback = null)
     {
         SessionId = $"ssh-{Guid.NewGuid():N}";
         _pool = connectionPool ?? new SshConnectionPool();
         _ownsPool = connectionPool is null;
         _reconnectPolicy = reconnectPolicy ?? new SshReconnectPolicy();
         _proxyCommandConsentCallback = proxyCommandConsentCallback;
+        _agentConfirmationCallback = agentConfirmationCallback;
     }
 
     public string SessionId { get; }

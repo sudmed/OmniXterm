@@ -9,6 +9,7 @@ public enum SshKeyAlgorithm
     EcdsaP384 = 2,
     Rsa2048 = 3,
     Rsa4096 = 4,
+    EcdsaP521 = 5,
 }
 
 public enum SshKeyFormat
@@ -17,7 +18,16 @@ public enum SshKeyFormat
     Pkcs8Pem = 1,
     Sec1Pem = 2,
     PuttyPpkV3 = 3,
+    PuttyPpkV2 = 4,
 }
+
+public sealed record SshPublicKeyInfo(
+    string Algorithm,
+    int KeyBits,
+    byte[] PublicKeyBlob,
+    string AuthorizedKeyLine,
+    string Sha256Fingerprint,
+    string? Comment);
 
 public sealed class GeneratedKeyPair : IDisposable
 {
@@ -82,4 +92,6 @@ public interface ISshKeyService
         string? outputPassphrase);
 
     string ComputeSha256Fingerprint(ReadOnlySpan<byte> publicKeyBytes);
+
+    SshPublicKeyInfo InspectPrivateKey(ReadOnlySpan<byte> inputKey, string? inputPassphrase);
 }
